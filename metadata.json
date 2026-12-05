@@ -1,0 +1,6 @@
+{
+  "name": "Ambient — Personal Ambient Intelligence Assistant",
+  "description": "A privacy-first, local-first Personal Ambient Intelligence (AmI) Assistant that connects context across files, calendar events, tasks, notes, and people to surface proactive nudges with transparent property-graph reasoning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
