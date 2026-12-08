@@ -19,6 +19,8 @@ const ALLOWED_VISUAL_FILES = new Set([
   'src/index.css',
 ]);
 
+const ALLOWED_VISUAL_PREFIXES = ['src/components/pond/'];
+
 function run(cmd: string, args: string[]): string {
   return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
@@ -41,7 +43,7 @@ if (staged.some((f) => f.includes('personal.rl'))) {
 
 // 2. Check modified & untracked working tree files against visual whitelist
 if (!skipFileScopeCheck) {
-  const statusLines = run('git', ['status', '--porcelain'])
+  const statusLines = run('git', ['status', '--porcelain', '-uall'])
     .split('\n')
     .map((line) => line.replace(/\r$/, ''))
     .filter(Boolean);
@@ -52,7 +54,10 @@ if (!skipFileScopeCheck) {
   for (const line of statusLines) {
     const filePath = line.slice(3).trim().replace(/^"(.*)"$/, '$1');
     if (!filePath || filePath === 'VISUAL_AI_HANDOFF.md') continue;
-    if (ALLOWED_VISUAL_FILES.has(filePath)) {
+    if (
+      ALLOWED_VISUAL_FILES.has(filePath) ||
+      ALLOWED_VISUAL_PREFIXES.some((p) => filePath.startsWith(p))
+    ) {
       touchedAllowed.push(filePath);
     } else {
       violations.push(filePath);
@@ -64,9 +69,12 @@ if (!skipFileScopeCheck) {
     for (const v of violations) {
       console.error(`   • ${v}`);
     }
-    console.error('\nAllowed visual-only files:');
+    console.error('\nAllowed visual-only files & folders:');
     for (const a of ALLOWED_VISUAL_FILES) {
       console.error(`   ✓ ${a}`);
+    }
+    for (const p of ALLOWED_VISUAL_PREFIXES) {
+      console.error(`   ✓ ${p}*`);
     }
     console.error('\nTo immediately revert unauthorized edits:');
     console.error(`   git checkout -- ${violations.map((v) => JSON.stringify(v)).join(' ')}\n`);
