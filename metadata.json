@@ -1,6 +1,5 @@
 {
-  "name": "Ambient — Personal Ambient Intelligence Assistant",
-  "description": "A privacy-first, local-first Personal Ambient Intelligence (AmI) Assistant that connects context across files, calendar events, tasks, notes, and people to surface proactive nudges with transparent property-graph reasoning.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "Ambient — Meeting Readiness Radar",
+  "description": "A local-first Meeting Readiness Radar built on Relate by Neo4j that connects calendar invites, Markdown notes, slide decks, stakeholders, and tasks to catch stale documents, transitive blockers, and missing agendas before upcoming meetings.",
+  "requestFramePermissions": []
 }

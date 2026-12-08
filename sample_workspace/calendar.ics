@@ -1,0 +1,25 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Ambient//Local Context Scanner//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:ambient-q4-rehearsal-20261208@example.local
+DTSTAMP:20261206T080000Z
+DTSTART:20261208T083000Z
+DTEND:20261208T090000Z
+SUMMARY:Q4 Executive Pitch Rehearsal
+DESCRIPTION:Rehearse the budget slide in pitch_v2.pptx with Sarah Chen before the Q4 Executive Pitch.
+LOCATION:Conference Room B
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+UID:ambient-q4-budget-signoff-20261209@example.local
+DTSTAMP:20261206T080000Z
+DTSTART:20261209T150000Z
+DTEND:20261209T154500Z
+SUMMARY:Q4 Budget & Architecture Sign-off
+DESCRIPTION:Final milestone review for Project Horizon Q4 and Relate Local Engine capacity targets with Sarah Chen.
+LOCATION:Remote / Hybrid
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR

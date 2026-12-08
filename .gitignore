@@ -6,3 +6,5 @@ coverage/
 *.log
 .env*
 !.env.example
+data/personal.rl*
+VISUAL_AI_HANDOFF.md

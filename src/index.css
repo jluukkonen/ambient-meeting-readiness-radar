@@ -5,19 +5,37 @@
     --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-sans: 'Public Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --surface-paper: #F5F4F0;
+    --surface-canvas: #FAF9F6;
+    --surface-card: #FFFFFF;
+    --surface-recessed: #ECEAE4;
+    --surface-blueprint: #10151E;
+    --ink-primary: #141518;
+    --ink-secondary: #4B4E57;
+    --ink-muted: #767982;
+    --hairline: rgba(20, 22, 26, 0.085);
   }
 
+  html,
   body {
     font-family: var(--font-sans);
-    color: #0F172A;
-    background-color: #F8FAFC;
+    color: var(--ink-primary);
+    background-color: var(--surface-paper);
   }
 
-  h1, h2, h3, h4, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
     font-family: var(--font-display);
   }
 
-  code, pre, .font-mono {
+  code,
+  pre,
+  kbd,
+  .font-mono {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
@@ -25,4 +43,200 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Blueprint drafting grid for Cypher technical disclosure */
+.ambient-blueprint {
+  background-color: #10151E;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Tactile shadow elevations */
+.ambient-card-shadow {
+  box-shadow:
+    0 1px 2px rgba(20, 22, 26, 0.04),
+    0 8px 24px -14px rgba(20, 22, 26, 0.12);
+}
+
+.ambient-popover-shadow {
+  box-shadow:
+    0 4px 12px rgba(20, 22, 26, 0.07),
+    0 20px 44px -12px rgba(20, 22, 26, 0.18);
+}
+
+/* Subtle signal flow along highlighted graph edges */
+@keyframes ambient-edge-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ambient-flow-dash {
+  animation: ambient-edge-flow 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-flow-dash {
+    animation: none;
+  }
+}
+
+/* Subtle scrollbars */
+.ambient-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ambient-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ambient-scroll::-webkit-scrollbar-thumb {
+  background: rgba(20, 22, 26, 0.14);
+  border-radius: 9999px;
+}
+
+.ambient-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(20, 22, 26, 0.26);
+}
+
+/* ============================================================================
+   Minimalist Apple × Living Koi Pond Design System (Personal Workspace)
+   ============================================================================ */
+
+.font-apple {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
+    'Public Sans', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.015em;
+}
+
+.apple-glass-sidebar {
+  background: rgba(251, 253, 252, 0.78);
+  backdrop-filter: blur(26px) saturate(145%);
+  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.7) inset,
+    0 12px 36px -14px rgba(17, 46, 40, 0.22);
+}
+
+.apple-glass-sheet {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(26px) saturate(140%);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 18px 46px -18px rgba(17, 46, 40, 0.24);
+}
+
+.apple-glass-bar {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 12px 32px -10px rgba(17, 46, 40, 0.26),
+    0 2px 6px rgba(17, 46, 40, 0.08);
+}
+
+.apple-glass-popover {
+  background: rgba(255, 255, 255, 0.93);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 22px 54px -14px rgba(14, 40, 35, 0.30);
+}
+
+/* Living Dewdrop Orb animations synced with PondPhaseEngine */
+@keyframes ambient-orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+@keyframes ambient-orb-thinking {
+  0%,
+  100% {
+    transform: scale(1.02) rotate(0deg);
+  }
+  33% {
+    transform: scale(1.09) rotate(4deg);
+  }
+  66% {
+    transform: scale(0.98) rotate(-4deg);
+  }
+}
+
+@keyframes ambient-orb-shimmer {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ambient-orb-ripple-out {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.ambient-orb-breathe {
+  animation: ambient-orb-breathe 3.6s ease-in-out infinite;
+}
+
+.ambient-orb-thinking {
+  animation: ambient-orb-thinking 1.4s ease-in-out infinite;
+}
+
+.ambient-orb-shimmer {
+  animation: ambient-orb-shimmer 2.8s linear infinite;
+}
+
+.ambient-orb-think-ring {
+  animation: ambient-orb-ripple-out 1.6s ease-out infinite;
+}
+
+.ambient-orb-drop-ring {
+  animation: ambient-orb-ripple-out 1.1s ease-out infinite;
+}
+
+.ambient-orb-confirm-ring {
+  animation: ambient-orb-ripple-out 0.95s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-orb-breathe,
+  .ambient-orb-thinking,
+  .ambient-orb-shimmer,
+  .ambient-orb-think-ring,
+  .ambient-orb-drop-ring,
+  .ambient-orb-confirm-ring {
+    animation: none;
+  }
 }

@@ -16,7 +16,16 @@ export type RelationshipType =
   | 'ATTENDS'
   | 'BLOCKS'
   | 'MENTIONS'
-  | 'NEEDS_REVIEW';
+  | 'NEEDS_REVIEW'
+  | 'AUTHORED_BY'
+  | 'WORKS_ON';
+
+export type ExtractionType = 'explicit' | 'extracted' | 'inferred';
+
+export type ResolutionActionType =
+  | 'mark_deck_updated'
+  | 'mark_task_done'
+  | 'acknowledge';
 
 export type PriorityLevel = 'High' | 'Medium' | 'Low';
 
@@ -41,6 +50,8 @@ export interface GraphRelationship {
     confidence?: number;
     weight?: string;
     note?: string;
+    sourceFile?: string;
+    provenance?: ExtractionType;
   };
 }
 
@@ -51,6 +62,21 @@ export interface PathTraceStep {
   viaRelationship?: RelationshipType;
 }
 
+export interface EvidenceItem {
+  label: string;
+  detail: string;
+  sourceFile: string;
+  timestamp?: string;
+  provenance: ExtractionType;
+  nodeId?: string;
+}
+
+export interface ResolutionAction {
+  type: ResolutionActionType;
+  label: string;
+  targetNodeId: string;
+}
+
 export interface ProactiveNudge {
   id: string;
   scenarioId: ScenarioId;
@@ -59,12 +85,16 @@ export interface ProactiveNudge {
   suggestion: string;
   detectedAt: string;
   primaryNodeId: string;
+  meetingId?: string;
+  meetingTitle?: string;
   relatedNodeIds: string[];
   relatedEdgeIds: string[];
   pathTraceSummary: string;
   pathTraceSteps: PathTraceStep[];
   cypherPattern: string;
   suggestedQuestion: string;
+  evidence?: EvidenceItem[];
+  resolutionAction?: ResolutionAction;
 }
 
 export interface GraphNeighborhood {
@@ -81,6 +111,67 @@ export interface ContextQueryResult {
   referencedNodeIds: string[];
   cypherExecuted: string;
   timestamp: string;
+  model?: string;
+  actionsTaken?: string[];
+}
+
+export type AmbientSignalType =
+  | 'email_feedback'
+  | 'file_modified'
+  | 'task_blocker'
+  | 'calendar_invite'
+  | 'note_feedback';
+
+export interface GraphData {
+  nodes: GraphNode[];
+  relationships: GraphRelationship[];
+}
+
+export interface AmbientSignalInput {
+  scenarioId: ScenarioId;
+  signalType: AmbientSignalType;
+  title: string;
+  content: string;
+  targetNodeId?: string;
+  relationshipType?: RelationshipType;
+}
+
+export interface AmbientResolveInput {
+  scenarioId: ScenarioId;
+  nudgeId: string;
+  actionType: ResolutionActionType;
+  targetNodeId: string;
+  note?: string;
+}
+
+export interface AmbientMutationResult {
+  graph: GraphData;
+  nudges: ProactiveNudge[];
+  createdNode?: GraphNode;
+  updatedNode?: GraphNode;
+  createdRelationship?: GraphRelationship;
+  nodeCount?: number;
+  relationshipCount?: number;
+}
+
+export interface AmbientScanResult {
+  scannedFiles: string[];
+  addedOrUpdatedNodes: number;
+  addedOrUpdatedEdges: number;
+  graph: GraphData;
+  nudges: ProactiveNudge[];
+}
+
+export interface RelateHealthStatus {
+  ok: boolean;
+  relate?: { available: boolean; version?: string; error?: string };
+  database?: {
+    available: boolean;
+    path?: string;
+    nodeCount?: number;
+    relationshipCount?: number;
+    error?: string;
+  };
 }
 
 export interface ScenarioDefinition {
@@ -119,11 +210,14 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         x: 390,
         y: 230,
         properties: {
+          startsAt: '2026-12-08T09:30:00Z',
           startsIn: '15h 50m',
           location: 'Conference Room B / Hybrid',
           calendar: 'Work Primary',
+          sourceFile: '~/Calendar/work_primary.ics',
+          provenance: 'explicit',
           attendeeCount: 6,
-          readinessState: 'At Risk (2 blockers)',
+          readinessState: 'At Risk',
         },
       },
       {
@@ -135,9 +229,14 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         y: 195,
         properties: {
           path: '~/Documents/Q4/pitch_v2.pptx',
-          lastModified: '3 days ago (Dec 1, 14:12)',
+          sourceFile: '~/Documents/Q4/pitch_v2.pptx',
+          modifiedAt: '2026-12-03T14:12:00Z',
+          lastModified: 'Dec 3, 14:12',
           slideCount: 24,
-          status: 'Outdated vs Feedback',
+          status: 'Draft v2',
+          provenance: 'explicit',
+          content:
+            'Q4 Executive Pitch slide deck covering Project Horizon Q4 roadmap, Slide 14 unit economics, and p99 latency targets.',
           checksum: 'sha256:8f91b4c',
         },
       },
@@ -151,6 +250,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         properties: {
           role: 'VP of Product',
           organization: 'Core Platform',
+          sourceFile: '~/Calendar/work_primary.ics',
+          provenance: 'explicit',
           lastInteraction: '6 hours ago via Local Notes',
           attendanceRole: 'Decision Maker',
         },
@@ -164,9 +265,14 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         y: 68,
         properties: {
           path: '~/Vault/Notes/Sarah Feedback Note.md',
-          lastModified: '6 hours ago (Today, 11:20 AM)',
+          sourceFile: '~/Vault/Notes/Sarah Feedback Note.md',
+          modifiedAt: '2026-12-06T11:20:00Z',
+          lastModified: 'Dec 6, 11:20',
           wordCount: 340,
+          provenance: 'explicit',
           keyExcerpt: 'Revise Slide 14 unit economics & latency benchmarks',
+          content:
+            'Author: Sarah Chen. Revise Slide 14 unit economics and verify Q4 p99 latency benchmarks in pitch_v2.pptx before tomorrow morning.',
         },
       },
       {
@@ -177,8 +283,11 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         x: 625,
         y: 115,
         properties: {
+          startsAt: '2026-12-08T11:30:00Z',
           startsIn: '18h 00m',
           location: 'Studio 3',
+          sourceFile: '~/Calendar/work_primary.ics',
+          provenance: 'explicit',
           agendaAttached: false,
           lead: 'Marcus Vance',
         },
@@ -192,9 +301,13 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         y: 265,
         properties: {
           path: '~/Vault/Notes/design_review_agenda.md',
-          lastModified: '4 days ago',
+          sourceFile: '~/Vault/Notes/design_review_agenda.md',
+          modifiedAt: '2026-12-02T10:00:00Z',
+          lastModified: 'Dec 2, 10:00',
           wordCount: 18,
+          provenance: 'explicit',
           status: 'Draft Stub (Empty Sections)',
+          content: 'Design Review Sync agenda draft stub — sections TBD.',
         },
       },
       {
@@ -206,9 +319,14 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         y: 365,
         properties: {
           tracker: 'Local Tasks DB',
+          sourceFile: '~/Vault/Tasks/q4_tasks.md',
+          modifiedAt: '2026-12-06T16:00:00Z',
           priority: 'High',
-          status: 'In Progress (Unverified)',
+          status: 'In Progress',
+          provenance: 'explicit',
           linkedSlide: 'Slide 14',
+          content:
+            'Run and verify Q4 p99 latency benchmarks required for Slide 14 of pitch_v2.pptx and Project Horizon Q4 sign-off.',
         },
       },
       {
@@ -221,8 +339,11 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         properties: {
           code: 'PRJ-HZ4',
           owner: 'Sarah Chen',
+          sourceFile: '~/Vault/Projects/horizon_q4.md',
+          provenance: 'explicit',
           openTasks: 3,
-          targetMilestone: 'Executive Sign-off Dec 5',
+          targetMilestone: 'Executive Sign-off Dec 8',
+          content: 'Project Horizon Q4 executive roadmap and milestone deliverables.',
         },
       },
     ],
@@ -234,6 +355,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         type: 'PREPARES_FOR',
         properties: {
           since: 'Nov 28',
+          sourceFile: '~/Calendar/work_primary.ics',
+          provenance: 'explicit',
           note: 'Primary presentation artifact attached to invite',
         },
       },
@@ -244,6 +367,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         type: 'ATTENDS',
         properties: {
           since: 'Nov 20',
+          sourceFile: '~/Calendar/work_primary.ics',
+          provenance: 'explicit',
           note: 'Required reviewer & executive sponsor',
         },
       },
@@ -251,10 +376,12 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         id: 'rel_3',
         source: 'doc_feedback',
         target: 'per_sarah',
-        type: 'MENTIONS',
+        type: 'AUTHORED_BY',
         properties: {
-          since: 'Today 11:20',
-          note: 'Captured from 1:1 sync with Sarah Chen',
+          since: 'Dec 6, 11:20',
+          sourceFile: '~/Vault/Notes/Sarah Feedback Note.md',
+          provenance: 'explicit',
+          note: 'Authored by Sarah Chen during 1:1 pitch review',
         },
       },
       {
@@ -263,8 +390,10 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         target: 'doc_deck',
         type: 'NEEDS_REVIEW',
         properties: {
-          since: 'Today 11:20',
-          note: 'Note modified 66h after pitch_v2.pptx last save',
+          since: 'Dec 6, 11:20',
+          sourceFile: '~/Vault/Notes/Sarah Feedback Note.md',
+          provenance: 'extracted',
+          note: 'Feedback note modified 69h after pitch_v2.pptx last save',
         },
       },
       {
@@ -274,6 +403,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         type: 'BLOCKS',
         properties: {
           since: 'Dec 2',
+          sourceFile: '~/Vault/Tasks/q4_tasks.md',
+          provenance: 'explicit',
           note: 'Slide 14 numbers depend on benchmark validation',
         },
       },
@@ -283,7 +414,9 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         target: 'doc_feedback',
         type: 'MENTIONS',
         properties: {
-          since: 'Today 11:25',
+          since: 'Dec 7, 11:25',
+          sourceFile: '~/Vault/Tasks/q4_tasks.md',
+          provenance: 'inferred',
           note: 'References Sarah Chen question on p99 latency',
         },
       },
@@ -294,6 +427,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         type: 'PREPARES_FOR',
         properties: {
           since: 'Nov 30',
+          sourceFile: '~/Vault/Notes/design_review_agenda.md',
+          provenance: 'explicit',
           note: 'Linked note has only 18 words (missing agenda items)',
         },
       },
@@ -304,6 +439,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         type: 'PREPARES_FOR',
         properties: {
           since: 'Oct 15',
+          sourceFile: '~/Vault/Projects/horizon_q4.md',
+          provenance: 'explicit',
           note: 'Q4 milestone review scope',
         },
       },
@@ -314,7 +451,9 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         type: 'BLOCKS',
         properties: {
           since: 'Dec 2',
-          note: '1 of 3 open tasks before tomorrow demo',
+          sourceFile: '~/Vault/Tasks/q4_tasks.md',
+          provenance: 'explicit',
+          note: 'Open blocker ahead of executive sign-off',
         },
       },
     ],
@@ -358,7 +497,7 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
           },
         ],
         cypherPattern:
-          'MATCH (e:Event)<-[:ATTENDS]-(p:Person)<-[:MENTIONS]-(n:Document)-[:NEEDS_REVIEW]->(d:Document)-[:PREPARES_FOR]->(e) WHERE n.updatedAt > d.updatedAt RETURN d, n, p, e',
+          'MATCH (event:Event)<-[:ATTENDS]-(person:Person)<-[:AUTHORED_BY|MENTIONS]-(feedback:Document)-[:NEEDS_REVIEW]->(deck:Document)-[:PREPARES_FOR]->(event) WHERE feedback.modifiedAt > deck.modifiedAt RETURN deck, feedback, person, event',
         suggestedQuestion:
           'Why is the pitch deck flagged and what specific changes did Sarah request?',
       },
@@ -494,8 +633,11 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         properties: {
           code: 'REL-CORE',
           branch: 'feat/cypher-index',
+          sourceFile: '~/Vault/Projects/relate_engine.md',
+          provenance: 'explicit',
           openTasks: 2,
           health: 'Nominal',
+          content: 'Relate Local Engine core storage and v0.9 release milestone.',
         },
       },
       {
@@ -507,9 +649,14 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         y: 130,
         properties: {
           tracker: 'Local Git Queue',
+          sourceFile: '~/Vault/Tasks/storage_queue.md',
+          modifiedAt: '2026-12-06T14:00:00Z',
           priority: 'High',
+          status: 'Open',
+          provenance: 'explicit',
           waitingDuration: '26 hours',
           linesChanged: '+412 / -89',
+          content: 'Review WAL compaction PR #142 blocking Cypher schema migration and Relate Local Engine v0.9.',
         },
       },
       {
@@ -522,6 +669,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         properties: {
           role: 'Staff Systems Engineer',
           team: 'Storage Engine',
+          sourceFile: '~/Calendar/work_primary.ics',
+          provenance: 'explicit',
           lastInteraction: 'Yesterday, 16:40',
         },
       },
@@ -534,9 +683,13 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         y: 315,
         properties: {
           path: '~/Vault/Specs/rfc_09_local_graph.md',
-          lastModified: '2 days ago',
+          sourceFile: '~/Vault/Specs/rfc_09_local_graph.md',
+          modifiedAt: '2026-12-04T11:00:00Z',
+          lastModified: 'Dec 4, 11:00',
           openComments: 3,
+          provenance: 'explicit',
           status: 'Needs Benchmark Section',
+          content: 'RFC-09 local embedded property graph storage specification and WAL benchmark section.',
         },
       },
       {
@@ -547,8 +700,11 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         x: 595,
         y: 145,
         properties: {
+          startsAt: '2026-12-07T15:00:00Z',
           startsIn: '4h 20m',
           location: 'Room 4A',
+          sourceFile: '~/Calendar/work_primary.ics',
+          provenance: 'explicit',
           recurring: true,
           attendeeCount: 4,
         },
@@ -562,9 +718,13 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         y: 315,
         properties: {
           path: '~/Vault/Notes/alex_sync_notes.md',
-          lastModified: 'Yesterday, 17:05',
+          sourceFile: '~/Vault/Notes/alex_sync_notes.md',
+          modifiedAt: '2026-12-06T17:05:00Z',
+          lastModified: 'Dec 6, 17:05',
           actionItems: 2,
+          provenance: 'explicit',
           topic: 'WAL memory overhead & zero-copy parser',
+          content: 'Author: Alex Rivera. Action items: transfer WAL memory overhead and zero-copy parser benchmarks into rfc_09_local_graph.md before Weekly Architecture Sync.',
         },
       },
       {
@@ -576,8 +736,12 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         y: 390,
         properties: {
           tracker: 'Local Tasks DB',
+          sourceFile: '~/Vault/Tasks/storage_queue.md',
+          modifiedAt: '2026-12-06T15:30:00Z',
           priority: 'Medium',
+          provenance: 'explicit',
           status: 'Blocked by PR #142',
+          content: 'Finalize Cypher schema migration once PR #142 WAL compaction lands.',
         },
       },
     ],
@@ -588,7 +752,9 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         target: 'prj_relate',
         type: 'BLOCKS',
         properties: {
-          since: 'Yesterday 14:00',
+          since: 'Dec 6, 14:00',
+          sourceFile: '~/Vault/Tasks/storage_queue.md',
+          provenance: 'explicit',
           note: 'WAL compaction patch awaits sign-off',
         },
       },
@@ -598,7 +764,9 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         target: 'tsk_migration',
         type: 'BLOCKS',
         properties: {
-          since: 'Yesterday 15:30',
+          since: 'Dec 6, 15:30',
+          sourceFile: '~/Vault/Tasks/storage_queue.md',
+          provenance: 'explicit',
           note: 'Schema migration depends on new WAL format',
         },
       },
@@ -606,10 +774,12 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         id: 'nw_rel_3',
         source: 'doc_1on1',
         target: 'per_alex',
-        type: 'MENTIONS',
+        type: 'AUTHORED_BY',
         properties: {
-          since: 'Yesterday 17:05',
-          note: 'Notes from engineering pairing with Alex',
+          since: 'Dec 6, 17:05',
+          sourceFile: '~/Vault/Notes/alex_sync_notes.md',
+          provenance: 'explicit',
+          note: 'Pairing notes authored with Alex Rivera',
         },
       },
       {
@@ -619,6 +789,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         type: 'ATTENDS',
         properties: {
           since: 'Recurring',
+          sourceFile: '~/Calendar/work_primary.ics',
+          provenance: 'explicit',
           note: 'Co-presenter for storage engine update',
         },
       },
@@ -628,7 +800,9 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         target: 'evt_arch_sync',
         type: 'PREPARES_FOR',
         properties: {
-          since: '3 days ago',
+          since: 'Dec 4',
+          sourceFile: '~/Vault/Specs/rfc_09_local_graph.md',
+          provenance: 'explicit',
           note: 'RFC scheduled for 15:00 PM architecture walkthrough',
         },
       },
@@ -638,7 +812,9 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         target: 'doc_rfc',
         type: 'NEEDS_REVIEW',
         properties: {
-          since: 'Yesterday 17:05',
+          since: 'Dec 6, 17:05',
+          sourceFile: '~/Vault/Notes/alex_sync_notes.md',
+          provenance: 'extracted',
           note: 'Action item: transfer memory overhead notes into RFC-09',
         },
       },
@@ -649,6 +825,8 @@ const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
         type: 'PREPARES_FOR',
         properties: {
           since: 'Dec 1',
+          sourceFile: '~/Vault/Tasks/storage_queue.md',
+          provenance: 'explicit',
           note: 'Required for v0.9 local release',
         },
       },
@@ -793,10 +971,62 @@ export function getScenarioDefinition(
 /**
  * Decoupled async interface: returns proactive nudges for the active scenario.
  */
+function getMockGraphData(scenarioId: ScenarioId): GraphData {
+  const scenario = getScenarioDefinition(scenarioId);
+  return {
+    nodes: scenario.nodes.map((node) => ({
+      ...node,
+      properties: { ...node.properties },
+    })),
+    relationships: scenario.relationships.map((relationship) => ({
+      ...relationship,
+      properties: { ...relationship.properties },
+    })),
+  };
+}
+
+/** Loads the persisted Relate graph in browsers and the canonical mock offline. */
+export async function getGraphData(
+  scenarioId: ScenarioId = currentScenarioId
+): Promise<GraphData> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
+    return getMockGraphData(scenarioId);
+  }
+
+  try {
+    const response = await fetch('/api/graph/' + encodeURIComponent(scenarioId));
+    if (!response.ok) throw new Error('Graph endpoint returned ' + response.status);
+    const data = (await response.json()) as Partial<GraphData>;
+    if (!Array.isArray(data.nodes) || !Array.isArray(data.relationships)) {
+      throw new Error('Graph endpoint returned an invalid graph.');
+    }
+    return data as GraphData;
+  } catch {
+    return getMockGraphData(scenarioId);
+  }
+}
+
+/**
+ * Fetches live nudges in browsers. Node-based previews and failed requests use
+ * the canonical mock list so offline development remains usable.
+ */
 export async function getNudges(
   scenarioId: ScenarioId = currentScenarioId
 ): Promise<ProactiveNudge[]> {
   const scenario = getScenarioDefinition(scenarioId);
+
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const response = await fetch('/api/nudges/' + encodeURIComponent(scenarioId));
+      if (!response.ok) throw new Error('Nudge endpoint returned ' + response.status);
+      const data: unknown = await response.json();
+      if (!Array.isArray(data)) throw new Error('Nudge endpoint returned invalid data.');
+      return data as ProactiveNudge[];
+    } catch {
+      // Static previews can still use the mock nudges when the API is offline.
+    }
+  }
+
   return scenario.nudges.map((nudge) => ({
     ...nudge,
     relatedNodeIds: [...nudge.relatedNodeIds],
@@ -806,36 +1036,480 @@ export async function getNudges(
 }
 
 /**
- * Decoupled async interface: returns the 1-hop connected neighborhood of a node
- * along with the scenario's full property graph for context rendering.
+ * Returns the selected node's 1-hop neighborhood from the live graph when
+ * available, with an optional already-loaded graph to avoid duplicate fetches.
  */
 export async function getGraphNeighborhood(
   nodeId: string,
-  scenarioId: ScenarioId = currentScenarioId
+  scenarioId: ScenarioId = currentScenarioId,
+  loadedGraph?: GraphData
 ): Promise<GraphNeighborhood> {
-  const scenario = getScenarioDefinition(scenarioId);
+  const graph = loadedGraph ?? (await getGraphData(scenarioId));
   const centerNode =
-    scenario.nodes.find((n) => n.id === nodeId) ?? scenario.nodes[0];
+    graph.nodes.find((node) => node.id === nodeId) ?? graph.nodes[0];
 
-  const incidentRelationships = scenario.relationships.filter(
-    (rel) => rel.source === centerNode.id || rel.target === centerNode.id
-  );
-
-  const neighborIds = new Set<string>();
-  for (const rel of incidentRelationships) {
-    if (rel.source !== centerNode.id) neighborIds.add(rel.source);
-    if (rel.target !== centerNode.id) neighborIds.add(rel.target);
+  if (!centerNode) {
+    const fallbackGraph = getMockGraphData(scenarioId);
+    const fallbackNode = fallbackGraph.nodes[0];
+    return {
+      centerNode: fallbackNode,
+      connectedNodes: [],
+      relationships: [],
+      allNodes: fallbackGraph.nodes,
+      allRelationships: fallbackGraph.relationships,
+    };
   }
 
-  const connectedNodes = scenario.nodes.filter((n) => neighborIds.has(n.id));
+  const incidentRelationships = graph.relationships.filter(
+    (relationship) =>
+      relationship.source === centerNode.id || relationship.target === centerNode.id
+  );
+  const neighborIds = new Set<string>();
+  for (const relationship of incidentRelationships) {
+    if (relationship.source !== centerNode.id) neighborIds.add(relationship.source);
+    if (relationship.target !== centerNode.id) neighborIds.add(relationship.target);
+  }
 
   return {
     centerNode,
-    connectedNodes,
+    connectedNodes: graph.nodes.filter((node) => neighborIds.has(node.id)),
     relationships: incidentRelationships,
-    allNodes: scenario.nodes,
-    allRelationships: scenario.relationships,
+    allNodes: graph.nodes,
+    allRelationships: graph.relationships,
   };
+}
+
+export async function ingestAmbientSignal(
+  signal: AmbientSignalInput
+): Promise<AmbientMutationResult> {
+  const response = await fetch('/api/ambient/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(signal),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Ambient signal could not be saved.');
+  }
+  return (await response.json()) as AmbientMutationResult;
+}
+
+export async function resetAmbientDemoGraph(
+  scenarioId: ScenarioId
+): Promise<AmbientMutationResult> {
+  const response = await fetch('/api/ambient/reset', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scenarioId }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'The demo graph could not be reset.');
+  }
+  return (await response.json()) as AmbientMutationResult;
+}
+
+export async function scanLocalWorkspace(
+  scenarioId: ScenarioId,
+  workspacePath?: string
+): Promise<AmbientScanResult> {
+  const response = await fetch('/api/ambient/scan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scenarioId, workspacePath }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Local workspace scan failed.');
+  }
+  return (await response.json()) as AmbientScanResult;
+}
+
+export async function resolveAmbientRisk(
+  input: AmbientResolveInput
+): Promise<AmbientMutationResult> {
+  const response = await fetch('/api/ambient/resolve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not record resolution in Relate.');
+  }
+  return (await response.json()) as AmbientMutationResult;
+}
+
+export interface PersonalProjectSummary {
+  id: string;
+  title: string;
+  description: string;
+  watchedPeople: Array<{ id: string; name: string; email?: string }>;
+}
+
+export interface PersonalStateResponse {
+  graph: GraphData;
+  nudges: ProactiveNudge[];
+  projects: PersonalProjectSummary[];
+  dbPath: string;
+}
+
+export interface PersonalCapturePayload {
+  text?: string;
+  file?: {
+    name: string;
+    mimeType?: string;
+    size?: number;
+    lastModified?: string;
+    textContent?: string;
+    base64Content?: string;
+  };
+  projectId?: string;
+  eventId?: string;
+}
+
+export interface AiProviderStatus {
+  provider: 'ollama' | 'local-graph';
+  model?: string;
+  availableModels: string[];
+  ollamaReachable: boolean;
+  vaultRoot: string;
+}
+
+export interface TriageProposal {
+  kind: 'email' | 'file' | 'task' | 'idea' | 'note';
+  title: string;
+  summary: string;
+  reasoning: string;
+  suggestedProjectId?: string;
+  suggestedProjectTitle?: string;
+  createNewProjectTitle?: string;
+  suggestedEventId?: string;
+  suggestedEventTitle?: string;
+  suggestedFolder: string;
+  suggestedTasks: string[];
+  senderName?: string;
+  senderEmail?: string;
+  extractedPreview?: string;
+  provider: 'ollama' | 'local-graph';
+  model?: string;
+}
+
+export interface CommitTriagePayload {
+  text?: string;
+  file?: PersonalCapturePayload['file'];
+  title: string;
+  kind: TriageProposal['kind'];
+  projectId?: string;
+  createNewProjectTitle?: string;
+  eventId?: string;
+  vaultFolder: string;
+  tasksToCreate?: string[];
+}
+
+export interface CommitTriageResult extends PersonalStateResponse {
+  summary: string;
+  vaultPath?: string;
+  createdTaskCount: number;
+}
+
+export interface PersonalAgentResponse extends PersonalStateResponse {
+  queryResult: ContextQueryResult;
+}
+
+export interface PersonalCaptureResult extends PersonalStateResponse {
+  summary: string;
+  createdNodes: GraphNode[];
+  linkedTargets: string[];
+}
+
+export interface PersonalSyncResult extends PersonalStateResponse {
+  importedCount: number;
+  summary: string;
+}
+
+export async function getPersonalState(): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/state');
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not load personal workspace.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function capturePersonalItem(
+  payload: PersonalCapturePayload
+): Promise<PersonalCaptureResult> {
+  const response = await fetch('/api/personal/capture', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not save item.');
+  }
+  return (await response.json()) as PersonalCaptureResult;
+}
+
+export async function syncPersonalCalendar(): Promise<PersonalSyncResult> {
+  const response = await fetch('/api/personal/sync-calendar', { method: 'POST' });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Calendar sync failed.');
+  }
+  return (await response.json()) as PersonalSyncResult;
+}
+
+export async function syncPersonalMail(): Promise<PersonalSyncResult> {
+  const response = await fetch('/api/personal/sync-mail', { method: 'POST' });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Mail sync failed.');
+  }
+  return (await response.json()) as PersonalSyncResult;
+}
+
+export async function createPersonalProject(
+  title: string,
+  description?: string
+): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, description }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not create project.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function addWatchedPerson(input: {
+  name: string;
+  email?: string;
+  projectId: string;
+}): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/watch-person', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not add person to project.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function resolvePersonalRisk(
+  input: Omit<AmbientResolveInput, 'scenarioId'>
+): Promise<AmbientMutationResult> {
+  const response = await fetch('/api/personal/resolve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not mark item resolved.');
+  }
+  return (await response.json()) as AmbientMutationResult;
+}
+
+export async function queryPersonalContext(question: string): Promise<ContextQueryResult> {
+  const response = await fetch('/api/personal/query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Personal graph query failed.');
+  }
+  return (await response.json()) as ContextQueryResult;
+}
+
+export async function clearPersonalWorkspace(): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/clear', { method: 'POST' });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not clear personal workspace.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function updatePersonalItem(
+  nodeId: string,
+  updates: { title?: string; content?: string; status?: string; location?: string; startsAt?: string }
+): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/nodes/' + encodeURIComponent(nodeId), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(updates),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not update item.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function deletePersonalItem(nodeId: string): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/nodes/' + encodeURIComponent(nodeId), {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not delete item.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function linkPersonalItems(input: {
+  sourceId: string;
+  targetId: string;
+  relationshipType?: RelationshipType;
+}): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/links', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not link items.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function unlinkPersonalItems(relId: string): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/links/' + encodeURIComponent(relId), {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not remove link.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function addPersonalMeeting(input: {
+  title: string;
+  startsAt: string;
+  location?: string;
+  projectId?: string;
+}): Promise<PersonalStateResponse> {
+  const response = await fetch('/api/personal/events', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not create meeting.');
+  }
+  return (await response.json()) as PersonalStateResponse;
+}
+
+export async function scanPersonalFolder(
+  folderPath: string,
+  projectId?: string
+): Promise<PersonalSyncResult> {
+  const response = await fetch('/api/personal/scan-folder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folderPath, projectId }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not scan folder.');
+  }
+  return (await response.json()) as PersonalSyncResult;
+}
+
+export async function getPersonalAiStatus(): Promise<AiProviderStatus> {
+  const response = await fetch('/api/personal/ai-status');
+  if (!response.ok) {
+    return {
+      provider: 'local-graph',
+      availableModels: [],
+      ollamaReachable: false,
+      vaultRoot: '~/AmbientVault',
+    };
+  }
+  return (await response.json()) as AiProviderStatus;
+}
+
+export async function triagePersonalItem(
+  payload: Pick<PersonalCapturePayload, 'text' | 'file'>
+): Promise<TriageProposal> {
+  const response = await fetch('/api/personal/triage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'AI triage failed.');
+  }
+  return (await response.json()) as TriageProposal;
+}
+
+export async function commitPersonalTriage(
+  payload: CommitTriagePayload
+): Promise<CommitTriageResult> {
+  const response = await fetch('/api/personal/commit-triage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not file item into vault.');
+  }
+  return (await response.json()) as CommitTriageResult;
+}
+
+export async function runPersonalAgent(
+  question: string,
+  history: Array<{ role: 'user' | 'assistant'; content: string }> = []
+): Promise<PersonalAgentResponse> {
+  const response = await fetch('/api/personal/agent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, history }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Personal AI agent failed.');
+  }
+  return (await response.json()) as PersonalAgentResponse;
+}
+
+export async function revealPersonalVaultFile(vaultPath: string): Promise<void> {
+  const response = await fetch('/api/personal/reveal-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vaultPath }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not reveal file in Finder.');
+  }
+}
+
+export async function checkRelateHealth(): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
+  try {
+    const response = await fetch('/api/health', { method: 'POST' });
+    if (!response.ok) return false;
+    const health = (await response.json()) as RelateHealthStatus;
+    return health.ok === true && health.database?.available === true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1017,23 +1691,13 @@ export async function queryContext(
   scenarioId: ScenarioId = currentScenarioId
 ): Promise<ContextQueryResult> {
   const localFallback = evaluateLocalGraphQuery(question, scenarioId);
-  const scenario = getScenarioDefinition(scenarioId);
 
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
       const response = await fetch('/api/ambient/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question,
-          scenarioId,
-          graphContext: {
-            scenarioName: scenario.name,
-            nodes: scenario.nodes,
-            relationships: scenario.relationships,
-            nudges: scenario.nudges,
-          },
-        }),
+        body: JSON.stringify({ question, scenarioId }),
       });
 
       if (response.ok) {
@@ -1041,27 +1705,23 @@ export async function queryContext(
           answer?: string;
           referencedNodeIds?: string[];
           cypherExecuted?: string;
+          source?: ContextQueryResult['source'];
+          timestamp?: string;
         };
         if (data.answer && data.answer.trim().length > 0) {
-          const validIds = new Set(scenario.nodes.map((n) => n.id));
-          const refs = (
-            data.referencedNodeIds && data.referencedNodeIds.length > 0
-              ? data.referencedNodeIds.filter((id) => validIds.has(id))
-              : localFallback.referencedNodeIds
-          );
           return {
             answer: data.answer.trim(),
-            source: 'gemini',
-            referencedNodeIds:
-              refs.length > 0 ? refs : localFallback.referencedNodeIds,
-            cypherExecuted:
-              data.cypherExecuted || localFallback.cypherExecuted,
-            timestamp: localFallback.timestamp,
+            source: data.source === 'gemini' ? 'gemini' : 'local-graph',
+            referencedNodeIds: Array.isArray(data.referencedNodeIds)
+              ? data.referencedNodeIds
+              : localFallback.referencedNodeIds,
+            cypherExecuted: data.cypherExecuted || localFallback.cypherExecuted,
+            timestamp: data.timestamp || localFallback.timestamp,
           };
         }
       }
     } catch {
-      // Fall back gracefully to deterministic local-graph reasoning
+      // Static previews and offline use keep the deterministic mock answer.
     }
   }
 
