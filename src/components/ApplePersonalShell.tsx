@@ -7,6 +7,9 @@ import {
   CalendarPlus,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Code2,
   Cpu,
   Eye,
@@ -15,8 +18,10 @@ import {
   FolderOpen,
   FolderSearch,
   Inbox,
+  Layers,
   Lightbulb,
   Link2,
+  List,
   Loader2,
   Mail,
   MessageSquare,
@@ -155,6 +160,54 @@ const TEXT_EXTENSIONS = new Set([
 const MAX_VAULT_UPLOAD_BYTES = 20 * 1024 * 1024;
 const CREATE_NEW_PROJECT_SENTINEL = '__create_new_project__';
 
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function toDayKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function parseDayKey(key: string): Date {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, (month ?? 1) - 1, day ?? 1);
+}
+
+/** Monday-based week start, as a local day key. */
+function startOfWeekKey(date: Date): string {
+  const local = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dow = local.getDay();
+  local.setDate(local.getDate() + (dow === 0 ? -6 : 1 - dow));
+  return toDayKey(local);
+}
+
+function addDaysToKey(key: string, days: number): string {
+  const date = parseDayKey(key);
+  date.setDate(date.getDate() + days);
+  return toDayKey(date);
+}
+
+function eventDayKey(node: GraphNode): string | null {
+  const raw = node.properties.startsAt;
+  if (typeof raw !== 'string') return null;
+  const time = Date.parse(raw);
+  if (Number.isNaN(time)) return null;
+  return toDayKey(new Date(time));
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(query.matches);
+    const onChange = () => setReduced(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  return reduced;
+}
+
 const NODE_DOT: Record<string, string> = {
   Event: 'bg-amber-500',
   Document: 'bg-sky-600',
@@ -275,8 +328,49 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
   onSwitchToDemo,
 }) => {
   const [navView, setNavView] = useState<PersonalNavView>('week');
+
+  // Week ribbon (This Week): read-only calendar navigation, no writes
+  const [weekStartKey, setWeekStartKey] = useState<string>(() => startOfWeekKey(new Date()));
+  const [daySelection, setDaySelection] = useState<{ anchor: string; focus: string } | null>(null);
+  const [dragAnchorKey, setDragAnchorKey] = useState<string | null>(null);
+  const [dayTick, setDayTick] = useState(0);
+  const dayRowRef = useRef<HTMLDivElement | null>(null);
+  const weekDirectionRef = useRef<number>(0);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [rippleTick, setRippleTick] = useState<{ tick: number; key: string } | null>(null);
+  const calendarWrapRef = useRef<HTMLDivElement | null>(null);
   const [inspectingNodeId, setInspectingNodeId] = useState<string | null>(null);
   const [uiHidden, setUiHidden] = useState(false);
+  type RailPanel =
+    | 'none'
+    | 'week'
+    | 'inbox'
+    | 'files'
+    | 'graph'
+    | 'projects'
+    | 'project'
+    | 'settings';
+  const [railPanel, setRailPanel] = useState<RailPanel>('none');
+  const [chromeIdle, setChromeIdle] = useState(false);
+  const [idleFadeEnabled, setIdleFadeEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.localStorage.getItem('ambient:idleFade') !== 'false';
+  });
+  const [inspectorFromChat, setInspectorFromChat] = useState(false);
+  const [inspectorReturnPanel, setInspectorReturnPanel] = useState<RailPanel>('week');
+
+  // One place that opens a view: it also closes chat and the inspector, so only one surface shows.
+  const openView = (view: Parameters<typeof setNavView>[0]) => {
+    setNavView(view);
+    setRailPanel(
+      view === 'week' || view === 'inbox' || view === 'files' || view === 'graph'
+        ? view
+        : 'project'
+    );
+    setCalendarOpen(false);
+    onAiPaneOpenChange(false);
+    setInspectingNodeId(null);
+  };
 
   // Settings / Sync popover
   const [showSettingsPopover, setShowSettingsPopover] = useState(false);
@@ -433,7 +527,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
   // If active project was deleted, fall back cleanly to This Week
   useEffect(() => {
     if (activeProjectId && !activeProject) {
-      setNavView('week');
+      openView('week');
     }
   }, [activeProjectId, activeProject]);
 
@@ -484,8 +578,18 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
     ? nodesById.get(inspectingNodeId) ?? null
     : null;
 
+  const closeInspector = () => {
+    setInspectingNodeId(null);
+    if (inspectorFromChat) onAiPaneOpenChange(true);
+    else setRailPanel(inspectorReturnPanel === 'none' ? 'week' : inspectorReturnPanel);
+  };
+
   const openInspector = (node: GraphNode) => {
+    setInspectorFromChat(aiPaneOpen);
+    setInspectorReturnPanel(railPanel);
+    setCalendarOpen(false);
     onAiPaneOpenChange(false);
+    setRailPanel('none');
     setInspectingNodeId(node.id);
     setEditTitle(node.title);
     setEditContent(
@@ -509,11 +613,24 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setShowSettingsPopover(false);
-        if (triageProposal) clearTriageState();
-        if (uiHidden) setUiHidden(false);
+      if (event.key !== 'Escape') return;
+      setShowSettingsPopover(false);
+      if (triageProposal) clearTriageState();
+      if (uiHidden) {
+        setUiHidden(false);
+        return;
       }
+      if (calendarOpen) {
+        setCalendarOpen(false);
+        return;
+      }
+      if (inspectingNodeId || aiPaneOpen || railPanel !== 'none') {
+        setInspectingNodeId(null);
+        onAiPaneOpenChange(false);
+        setRailPanel('none');
+        return;
+      }
+      setUiHidden(true);
     };
     document.addEventListener('mousedown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown);
@@ -521,7 +638,33 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [triageProposal]);
+  }, [triageProposal, uiHidden, calendarOpen, inspectingNodeId, aiPaneOpen, railPanel]);
+
+  // The chrome fades away when the pond is left alone; any activity brings it back.
+  useEffect(() => {
+    if (!idleFadeEnabled) {
+      setChromeIdle(false);
+      return;
+    }
+    let timer: number | null = null;
+    const wake = () => {
+      setChromeIdle(false);
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => setChromeIdle(true), 8000);
+    };
+    wake();
+    const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'focusin'] as const;
+    events.forEach((name) => window.addEventListener(name, wake, { passive: true }));
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, wake));
+    };
+  }, [idleFadeEnabled]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem('ambient:idleFade', String(idleFadeEnabled));
+  }, [idleFadeEnabled]);
 
   // Smooth scroll AI pane on new messages
   useEffect(() => {
@@ -1031,12 +1174,13 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
   };
 
   const todayFormatted = useMemo(() => {
+    void dayTick;
     return new Date().toLocaleDateString('en-US', {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
     });
-  }, []);
+  }, [dayTick]);
 
   // Filtered items when viewing a specific project
   const projectConnectedNodes = useMemo(() => {
@@ -1067,6 +1211,365 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
     'Create a project for my Monday presentation and add a task to finish slides',
     'Summarize everything connected to my watched project people',
   ];
+
+  // ---------- Week ribbon: read-only calendar navigation ----------
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const calmMotion = stillWater || prefersReducedMotion;
+
+  const todayKey = useMemo(() => {
+    void dayTick;
+    return toDayKey(new Date());
+  }, [dayTick]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      setDayTick((tick) => (toDayKey(new Date()) === todayKey ? tick : tick + 1));
+    }, 60000);
+    return () => window.clearInterval(id);
+  }, [todayKey]);
+
+  const weekDays = useMemo(() => {
+    const start = parseDayKey(weekStartKey);
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+      return { key: toDayKey(date), date };
+    });
+  }, [weekStartKey]);
+
+  const eventsByDayKey = useMemo(() => {
+    const map = new Map<string, GraphNode[]>();
+    for (const ev of events) {
+      const key = eventDayKey(ev);
+      if (!key) continue;
+      const bucket = map.get(key);
+      if (bucket) bucket.push(ev);
+      else map.set(key, [ev]);
+    }
+    return map;
+  }, [events]);
+
+  const undatedEvents = useMemo(
+    () => events.filter((ev) => eventDayKey(ev) === null),
+    [events]
+  );
+
+  const selectedRange = useMemo(() => {
+    if (!daySelection) return null;
+    return daySelection.anchor <= daySelection.focus
+      ? { start: daySelection.anchor, end: daySelection.focus }
+      : { start: daySelection.focus, end: daySelection.anchor };
+  }, [daySelection]);
+
+  const bandRange = useMemo(() => {
+    if (!selectedRange) return null;
+    const startIdx = weekDays.findIndex((day) => day.key === selectedRange.start);
+    const endIdx = weekDays.findIndex((day) => day.key === selectedRange.end);
+    if (startIdx < 0 || endIdx < 0) return null;
+    return { startIdx, endIdx };
+  }, [selectedRange, weekDays]);
+
+  const selectedEvents = useMemo(() => {
+    const start = selectedRange ? selectedRange.start : weekStartKey;
+    const end = selectedRange ? selectedRange.end : addDaysToKey(weekStartKey, 6);
+    return events.filter((ev) => {
+      const key = eventDayKey(ev);
+      return key !== null && key >= start && key <= end;
+    });
+  }, [events, selectedRange, weekStartKey]);
+
+  const weekMeetingCount = useMemo(
+    () => weekDays.reduce((sum, day) => sum + (eventsByDayKey.get(day.key)?.length ?? 0), 0),
+    [weekDays, eventsByDayKey]
+  );
+
+  const rangeSummary = useMemo(() => {
+    const formatDay = (key: string, withMonth: boolean) => {
+      const date = parseDayKey(key);
+      return withMonth
+        ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        : date.toLocaleDateString('en-US', { day: 'numeric' });
+    };
+    if (!selectedRange) {
+      const weekEnd = addDaysToKey(weekStartKey, 6);
+      const sameMonth = parseDayKey(weekStartKey).getMonth() === parseDayKey(weekEnd).getMonth();
+      return `This week · ${formatDay(weekStartKey, true)} – ${formatDay(weekEnd, !sameMonth)}`;
+    }
+    if (selectedRange.start === selectedRange.end) {
+      return parseDayKey(selectedRange.start).toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      });
+    }
+    const sameMonth =
+      parseDayKey(selectedRange.start).getMonth() === parseDayKey(selectedRange.end).getMonth();
+    return `${formatDay(selectedRange.start, true)} – ${formatDay(selectedRange.end, !sameMonth)}`;
+  }, [selectedRange, weekStartKey]);
+
+  const weekRangeLabel = useMemo(() => {
+    const start = parseDayKey(weekStartKey);
+    const end = parseDayKey(addDaysToKey(weekStartKey, 6));
+    const sameMonth = start.getMonth() === end.getMonth();
+    const format = (date: Date, withMonth: boolean) =>
+      withMonth
+        ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        : date.toLocaleDateString('en-US', { day: 'numeric' });
+    return `${format(start, true)} – ${format(end, !sameMonth)}`;
+  }, [weekStartKey]);
+
+  const detailHeading = selectedRange
+    ? `${rangeSummary} · ${selectedEvents.length} meeting${selectedEvents.length === 1 ? '' : 's'}`
+    : `Upcoming Meetings · ${selectedEvents.length}`;
+
+  const rippleAtClientPoint = (
+    clientX: number,
+    clientY: number,
+    strength: 'soft' | 'drop' | 'confirm' = 'soft'
+  ) => {
+    if (typeof window === 'undefined') return;
+    const nx = Math.min(0.96, Math.max(0.04, clientX / window.innerWidth));
+    const ny = Math.min(0.96, Math.max(0.04, clientY / window.innerHeight));
+    onTriggerRipple(nx, ny, strength, false);
+  };
+
+  const stepWeek = (delta: number) => {
+    weekDirectionRef.current = delta;
+    setDaySelection(null);
+    setWeekStartKey((key) => addDaysToKey(key, delta * 7));
+  };
+
+  const jumpToToday = () => {
+    weekDirectionRef.current = 0;
+    setDaySelection(null);
+    setWeekStartKey(startOfWeekKey(new Date()));
+  };
+
+  const beginDaySelection = (key: string) => {
+    setDaySelection((prev) => {
+      if (prev && prev.anchor === prev.focus) {
+        if (prev.anchor === key) return null;
+        return { anchor: prev.anchor, focus: key };
+      }
+      return { anchor: key, focus: key };
+    });
+    setDragAnchorKey(key);
+  };
+
+  const handleDayRowPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragAnchorKey) return;
+    const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-day-key]');
+    const key = cell?.getAttribute('data-day-key');
+    if (!key || key === dragAnchorKey) return;
+    setDaySelection((prev) =>
+      prev && prev.focus === key ? prev : { anchor: dragAnchorKey, focus: key }
+    );
+  };
+
+  useEffect(() => {
+    if (!dragAnchorKey) return;
+    const endDrag = () => setDragAnchorKey(null);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+    return () => {
+      window.removeEventListener('pointerup', endDrag);
+      window.removeEventListener('pointercancel', endDrag);
+    };
+  }, [dragAnchorKey]);
+
+  const anchorIdx = useMemo(() => {
+    if (!daySelection) return -1;
+    return weekDays.findIndex((day) => day.key === daySelection.anchor);
+  }, [daySelection, weekDays]);
+
+  const selectDay = (key: string, clientX: number, clientY: number) => {
+    beginDaySelection(key);
+    setRippleTick((prev) => ({ tick: (prev?.tick ?? 0) + 1, key }));
+    rippleAtClientPoint(clientX, clientY, 'soft');
+  };
+
+  const toggleCalendar = () => {
+    if (calendarOpen) {
+      setCalendarOpen(false);
+      return;
+    }
+    setCalendarOpen(true);
+    const rect = calendarWrapRef.current?.getBoundingClientRect();
+    if (rect) {
+      rippleAtClientPoint(rect.left + Math.min(rect.width, 460) / 2, rect.bottom + 80, 'drop');
+    }
+  };
+
+  // Dismiss on outside click or Escape while the panel is open.
+  useEffect(() => {
+    if (!calendarOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const wrap = calendarWrapRef.current;
+      if (!wrap) return;
+      // The target can be replaced mid-dispatch (a day chip blooms on select), so test the
+      // dispatch path as well as the live target before treating a click as outside.
+      if (typeof event.composedPath === 'function' && event.composedPath().includes(wrap)) {
+        return;
+      }
+      if (event.target instanceof Node && wrap.contains(event.target)) return;
+      setCalendarOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCalendarOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [calendarOpen]);
+
+  // Opening lands focus on the selected day, or today.
+  useEffect(() => {
+    if (!calendarOpen) return;
+    const key = selectedRange ? selectedRange.start : todayKey;
+    const id = window.requestAnimationFrame(() => focusDay(key));
+    return () => window.cancelAnimationFrame(id);
+  }, [calendarOpen]);
+
+  const focusDay = (key: string) => {
+    const el = dayRowRef.current?.querySelector<HTMLButtonElement>(`[data-day-key="${key}"]`);
+    el?.focus();
+  };
+
+  const handleDayKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    key: string,
+    index: number
+  ) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = index + (e.key === 'ArrowRight' ? 1 : -1);
+      if (next < 0 || next > 6) {
+        stepWeek(e.key === 'ArrowRight' ? 1 : -1);
+        return;
+      }
+      focusDay(weekDays[next].key);
+      return;
+    }
+    if (e.key === 'Escape') {
+      setCalendarOpen(false);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const rect = e.currentTarget.getBoundingClientRect();
+      selectDay(key, rect.left + rect.width / 2, rect.top + rect.height / 2);
+    }
+  };
+
+  const renderMeetingCard = (ev: GraphNode) => {
+                            const startsAt =
+                              typeof ev.properties.startsAt === 'string'
+                                ? ev.properties.startsAt
+                                : undefined;
+                            const connected = getConnectedNodes(ev.id);
+                            const attendees = connected.filter((n) => n.label === 'Person');
+                            const linkedWork = connected.filter(
+                              (n) =>
+                                (n.label === 'Document' || n.label === 'Task' || n.label === 'Project') &&
+                                n.properties.resolved !== true &&
+                                n.properties.status !== 'Done'
+                            );
+
+                            return (
+                              <div
+                                key={ev.id}
+                                className="group rounded-2xl border border-[#15201D]/[0.07] bg-white/65 px-4 py-3.5 transition-colors hover:bg-white/85"
+                              >
+                                <div className="flex items-start justify-between gap-3">
+                                  <div
+                                    className="min-w-0 cursor-pointer"
+                                    onClick={() => openInspector(ev)}
+                                  >
+                                    <div className="flex items-center gap-2 text-[11.5px] font-medium text-[#1F6E5C]">
+                                      <span>{formatDayHeading(startsAt)}</span>
+                                      {startsAt && (
+                                        <>
+                                          <span className="opacity-40">·</span>
+                                          <span className="tabular-nums">{formatTimeShort(startsAt)}</span>
+                                        </>
+                                      )}
+                                      {typeof ev.properties.location === 'string' &&
+                                        ev.properties.location.trim() && (
+                                          <>
+                                            <span className="opacity-40">·</span>
+                                            <span className="truncate max-w-[200px] text-[#647871]">
+                                              {ev.properties.location}
+                                            </span>
+                                          </>
+                                        )}
+                                    </div>
+                                    <div className="mt-0.5 text-[15px] font-semibold text-[#15201D]">
+                                      {ev.title}
+                                    </div>
+                                    {attendees.length > 0 && (
+                                      <div className="mt-0.5 text-[12px] text-[#647871]">
+                                        With {attendees.map((p) => p.title).join(', ')}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={isQuerying}
+                                      onClick={() => handlePrepMeeting(ev)}
+                                      title={`Prep brief for ${ev.title} with local AI`}
+                                      className="inline-flex items-center gap-1 rounded-full border border-[#1F6E5C]/20 bg-[#1F6E5C]/[0.07] px-2.5 py-1 text-[11.5px] font-medium text-[#165446] hover:bg-[#1F6E5C]/15 transition-colors cursor-pointer"
+                                    >
+                                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                                      <span>Prep</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onSelectGraphNode(ev.id, false);
+                                        openView('graph');
+                                      }}
+                                      title="View in Pond Graph"
+                                      className="rounded-lg p-1.5 text-[#5C726B] opacity-0 group-hover:opacity-100 hover:bg-[#15201D]/[0.06] transition-opacity cursor-pointer"
+                                    >
+                                      <Network className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => void onDeleteItem(ev.id)}
+                                      title="Delete meeting"
+                                      className="rounded-lg p-1.5 text-[#7A8C86] opacity-0 group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-700 transition-opacity cursor-pointer"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {linkedWork.length > 0 && (
+                                  <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#15201D]/[0.06] pt-2.5">
+                                    {linkedWork.map((item) => (
+                                      <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => openInspector(item)}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#15201D]/[0.05] px-2.5 py-1 text-[11.5px] font-medium text-[#2A3B36] hover:bg-[#1F6E5C]/12 hover:text-[#123F35] transition-colors cursor-pointer"
+                                      >
+                                        <span
+                                          className={`h-1.5 w-1.5 rounded-full ${NODE_DOT[item.label] ?? 'bg-stone-400'}`}
+                                        />
+                                        <span className="truncate max-w-[200px]">{item.title}</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          };
 
   const renderItemRow = (item: GraphNode) => {
     const kind = String(item.properties.kind ?? (item.label === 'Task' ? 'task' : 'note'));
@@ -1152,10 +1655,10 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                     type="button"
                     onClick={() => {
                       if (n.label === 'Project') {
-                        setNavView(`project:${n.id}`);
+                        openView(`project:${n.id}`);
                       } else {
                         onSelectGraphNode(n.id, false);
-                        setNavView('graph');
+                        openView('graph');
                       }
                     }}
                     className="inline-flex items-center gap-1 rounded-full bg-[#15201D]/[0.05] px-2 py-0.5 text-[11px] text-[#4A5E58] hover:bg-[#15201D]/[0.1] transition-colors cursor-pointer"
@@ -1180,7 +1683,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
             type="button"
             onClick={() => {
               onSelectGraphNode(item.id, false);
-              setNavView('graph');
+              openView('graph');
             }}
             title="View in Pond Graph"
             className="rounded-lg p-1.5 text-[#5C726B] hover:bg-[#15201D]/[0.06] hover:text-[#15201D] cursor-pointer"
@@ -1201,6 +1704,69 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
     );
   };
 
+  const chromeIdleDim =
+    chromeIdle &&
+    idleFadeEnabled &&
+    railPanel === 'none' &&
+    !calendarOpen &&
+    !aiPaneOpen &&
+    !inspectingNodeId &&
+    !triageProposal &&
+    !isTriaging &&
+    !isBatchFiling &&
+    !isWindowDragging;
+
+  // Esc hides everything. The idle fade keeps the orb faintly alive so the pond never reads as blank.
+  const chromeInteractive = uiHidden ? 'pointer-events-none' : 'pointer-events-auto';
+  const railFade = uiHidden || chromeIdleDim ? 'opacity-0' : 'opacity-100';
+  const orbFade = uiHidden ? 'opacity-0' : chromeIdleDim ? 'opacity-20' : 'opacity-100';
+
+  const pillDateLabel = useMemo(() => {
+    void dayTick;
+    return new Date().toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' });
+  }, [dayTick]);
+
+  const todayHasMeetings = useMemo(
+    () => (eventsByDayKey.get(todayKey)?.length ?? 0) > 0,
+    [eventsByDayKey, todayKey]
+  );
+
+  // The pill reads today until a day or span is chosen, then it carries that selection.
+  const pillLabel = useMemo(() => {
+    if (!selectedRange) return pillDateLabel;
+    if (selectedRange.start === selectedRange.end) {
+      return parseDayKey(selectedRange.start).toLocaleDateString('en-US', {
+        weekday: 'short',
+        day: 'numeric',
+      });
+    }
+    const start = parseDayKey(selectedRange.start);
+    const end = parseDayKey(selectedRange.end);
+    const sameMonth = start.getMonth() === end.getMonth();
+    const startPart = start.toLocaleDateString(
+      'en-US',
+      sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' }
+    );
+    const endPart = end.toLocaleDateString(
+      'en-US',
+      sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' }
+    );
+    return startPart + ' – ' + endPart;
+  }, [selectedRange, pillDateLabel]);
+
+  const pillHasMeetings = useMemo(() => {
+    if (!selectedRange) return todayHasMeetings;
+    const end = parseDayKey(selectedRange.end);
+    for (
+      let cursor = parseDayKey(selectedRange.start);
+      cursor <= end;
+      cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1)
+    ) {
+      if ((eventsByDayKey.get(toDayKey(cursor))?.length ?? 0) > 0) return true;
+    }
+    return false;
+  }, [selectedRange, todayHasMeetings, eventsByDayKey]);
+
   return (
     <div
       id="top"
@@ -1213,10 +1779,10 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
         latestRipple={latestRipple}
         projectKois={projectKois}
         feedState={feedState}
-        immersiveGraph={navView === 'graph' || uiHidden}
+        immersiveGraph={railPanel === 'graph' || uiHidden}
         onSelectProjectKoi={(projId) => {
           setUiHidden(false);
-          setNavView(`project:${projId}`);
+          openView(`project:${projId}`);
         }}
       />
 
@@ -1243,108 +1809,375 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
         )}
       </AnimatePresence>
 
-      {/* 3. Main Floating Apple Frosted-Glass Layout */}
+      {/* 3. Chrome layer: three small anchors over open water. Nothing else is permanent. */}
       <div
-        className={`relative z-10 flex h-full w-full gap-4 p-3.5 lg:p-6 min-h-0 transition-opacity duration-300 ${
-          uiHidden ? 'opacity-0 pointer-events-none select-none' : 'opacity-100'
-        }`}
+        className="relative z-10 h-full w-full min-h-0 pointer-events-none"
       >
-        {/* 3A. Left Translucent macOS Sidebar (z-30 so Sync & Pond popover floats cleanly above main sheet) */}
-        <aside
-          aria-label="Workspace navigation"
+        {/* 3A. Slim icon rail: the only permanent chrome on the left edge */}
+        <nav
+          aria-label="Workspace"
           data-no-ripple
-          className="apple-glass-sidebar relative z-30 hidden sm:flex w-[232px] shrink-0 flex-col rounded-[22px] p-3"
+          className={'apple-glass-rail ' + chromeInteractive + ' transition-opacity duration-300 ' + railFade + ' absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full px-1.5 py-2 sm:left-4'}
         >
-          {/* Brand Row */}
-          <div className="flex items-center justify-between px-2 pt-1 pb-4">
+          {(
+            [
+              { id: 'week', label: 'This Week', icon: List },
+              { id: 'inbox', label: 'Inbox', icon: Inbox },
+              { id: 'files', label: 'Files', icon: FolderOpen },
+              { id: 'graph', label: 'Pond Graph', icon: Network },
+              { id: 'projects', label: 'Projects', icon: Layers },
+              { id: 'settings', label: 'Sync & Pond', icon: Settings2 },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active =
+              railPanel === item.id || (item.id === 'projects' && railPanel === 'project');
+            return (
+              <button
+                key={item.id}
+                type="button"
+                title={item.label}
+                aria-label={item.label}
+                aria-pressed={active}
+                onClick={() => {
+                  if (active) {
+                    setRailPanel('none');
+                    return;
+                  }
+                  if (item.id === 'projects' || item.id === 'settings') {
+                    setRailPanel(item.id);
+                    setCalendarOpen(false);
+                    onAiPaneOpenChange(false);
+                    setInspectingNodeId(null);
+                    return;
+                  }
+                  openView(item.id as Parameters<typeof setNavView>[0]);
+                }}
+                className={'flex h-9 w-9 items-center justify-center rounded-full transition-colors cursor-pointer ' + (active ? 'bg-[#1F6E5C]/14 text-[#123F35] shadow-[inset_0_0_0_1px_rgba(31,110,92,0.18)]' : 'text-[#4C5D57] hover:bg-[#15201D]/[0.05] hover:text-[#15201D]')}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* 3A-2. Calendar pill: the trigger that drops the week calendar */}
+    {/* Week calendar: a compact trigger that drops the calendar panel */}
+    <div ref={calendarWrapRef} data-no-ripple className={chromeInteractive + ' transition-opacity duration-300 ' + railFade + ' absolute left-0 right-0 top-16 z-30 mx-auto flex w-full max-w-[492px] justify-center px-4'}>
+          <button
+            type="button"
+            onClick={toggleCalendar}
+            aria-expanded={calendarOpen}
+            aria-controls="ambient-week-panel"
+            className="apple-glass-bar inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[12.5px] font-medium text-[#15201D] transition-colors hover:bg-white cursor-pointer"
+          >
+            <Calendar className="h-4 w-4 shrink-0 text-[#1F6E5C]" aria-hidden="true" />
+            <span className="tabular-nums">{pillLabel}</span>
+            {pillHasMeetings && (
+              <span className="h-1.5 w-1.5 rounded-full bg-[#1F6E5C]" aria-hidden="true" />
+            )}
+            <motion.span
+              aria-hidden="true"
+              animate={{ rotate: calendarOpen ? 180 : 0 }}
+              transition={{ duration: calmMotion ? 0 : 0.2 }}
+              className="flex h-5 w-5 items-center justify-center rounded-full text-[#5B6E68]"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </motion.span>
+          </button>
+
+          {selectedRange && (
             <button
               type="button"
-              onClick={() => {
-                setNavView('week');
-                onTriggerRipple(0.14, 0.12, 'soft', true);
-              }}
-              className="group inline-flex items-center gap-2.5 cursor-pointer"
+              onClick={() => setDaySelection(null)}
+              aria-label="Clear selected days"
+              title="Clear selected days"
+              className="apple-glass-bar ml-1.5 flex h-8 w-8 items-center justify-center rounded-full text-[#5B6E68] transition-colors hover:bg-white hover:text-[#15201D] cursor-pointer"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1F6E5C]/12 border border-[#1F6E5C]/20 text-[#1F6E5C] transition-transform group-hover:scale-105">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-                  <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.4" />
-                  <circle cx="12" cy="12" r="4.8" stroke="currentColor" strokeOpacity="0.65" strokeWidth="1.4" />
-                  <circle cx="12" cy="12" r="2" fill="currentColor" />
-                </svg>
-              </span>
-              <span className="font-editorial text-[21px] leading-none text-[#15201D]">
-                Ambient
-              </span>
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
+          )}
 
-            <span
-              title={
-                aiStatus?.ollamaReachable
-                  ? `Local AI ready: Ollama (${aiStatus.model ?? 'qwen3.5:4b'})`
-                  : 'Local Relate Engine active (start Ollama for local LLM)'
-              }
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/75 border border-black/[0.06] px-2 py-0.5 text-[10.5px] font-medium text-[#4A5E58]"
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  aiStatus?.ollamaReachable
-                    ? 'bg-emerald-600 shadow-[0_0_0_2px_rgba(5,150,105,0.2)]'
-                    : 'bg-amber-500'
-                }`}
-                aria-hidden="true"
-              />
-              <span>{aiStatus?.ollamaReachable ? 'Local AI' : 'Relate'}</span>
-            </span>
-          </div>
+      <AnimatePresence>
+        {calendarOpen && (
+          <motion.div
+            id="ambient-week-panel"
+            role="group"
+            aria-label="Week calendar"
+            initial={calmMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0.72, y: -6 }}
+            animate={{ opacity: 1, scaleY: 1, y: 0 }}
+            exit={{
+              opacity: 0,
+              scaleY: calmMotion ? 1 : 0.86,
+              y: calmMotion ? 0 : -4,
+              transition: calmMotion
+                ? { duration: 0.15 }
+                : { duration: 0.2, ease: 'easeIn' },
+            }}
+            transition={
+              calmMotion
+                ? { duration: 0.15 }
+                : { type: 'spring', stiffness: 300, damping: 26 }
+            }
+            style={{ transformOrigin: 'top center' }}
+            className="apple-glass-popover absolute left-4 right-4 top-full z-30 mt-2 rounded-[20px]"
+          >
+            <div className="px-4 pt-3.5 pb-4">
+              <div className="flex items-center justify-between gap-2 pb-2">
+                <div className="truncate text-[12px] font-semibold text-[#15201D]">
+                  {weekRangeLabel}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => stepWeek(-1)}
+                    aria-label="Previous week"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-[#5B6E68] hover:bg-[#15201D]/[0.06] hover:text-[#15201D] transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={jumpToToday}
+                    className="rounded-full px-2.5 py-1 text-[11.5px] font-medium text-[#2A3B36] hover:bg-[#15201D]/[0.06] transition-colors cursor-pointer"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepWeek(1)}
+                    aria-label="Next week"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-[#5B6E68] hover:bg-[#15201D]/[0.06] hover:text-[#15201D] transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
 
-          {/* Primary Navigation */}
-          <nav className="space-y-0.5" aria-label="Views">
-            {[
-              { id: 'week' as const, label: 'This Week', icon: Calendar, count: events.length },
-              { id: 'inbox' as const, label: 'Inbox', icon: Inbox, count: inboxItems.length },
-              { id: 'files' as const, label: 'Files', icon: FolderOpen, count: vaultFileItems.length },
-              { id: 'graph' as const, label: 'Pond Graph', icon: Network, count: graph.nodes.length },
-            ].map((item) => {
-              const Icon = item.icon;
-              const active = navView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setNavView(item.id);
-                    if (item.id === 'graph') {
-                      setInspectingNodeId(null);
-                      onTriggerRipple(0.55, 0.45, 'soft', true);
-                    }
-                  }}
-                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[#1F6E5C]/12 text-[#123F35] shadow-[inset_0_0_0_1px_rgba(31,110,92,0.16)]'
-                      : 'text-[#3F514C] hover:bg-[#15201D]/[0.045] hover:text-[#15201D]'
+              <div className="grid grid-cols-7 text-center text-[10.5px] font-medium tracking-wide text-[#6E807A]">
+                {WEEKDAY_LABELS.map((label, index) => (
+                  <div key={index}>{label}</div>
+                ))}
+              </div>
+
+              <motion.div
+                key={weekStartKey}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.2 }}
+                className="mt-1"
+              >
+                <div
+                  ref={dayRowRef}
+                  onPointerMove={handleDayRowPointerMove}
+                  className={`relative grid grid-cols-7 ${
+                    dragAnchorKey ? 'touch-none' : 'touch-pan-y'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Icon
-                      className={`h-4 w-4 ${active ? 'text-[#1F6E5C]' : 'text-[#667A74]'}`}
+                  {bandRange && (
+                    <motion.span
+                      key={`${daySelection?.anchor ?? 'none'}-${bandRange.startIdx}-${bandRange.endIdx}`}
                       aria-hidden="true"
+                      className="apple-glass-ribbon-band pointer-events-none absolute top-0 bottom-0 rounded-[12px]"
+                      initial={
+                        calmMotion || anchorIdx < 0
+                          ? false
+                          : {
+                              left: `${(anchorIdx / 7) * 100}%`,
+                              width: `${(1 / 7) * 100}%`,
+                            }
+                      }
+                      animate={{
+                        left: `${(bandRange.startIdx / 7) * 100}%`,
+                        width: `${((bandRange.endIdx - bandRange.startIdx + 1) / 7) * 100}%`,
+                      }}
+                      transition={
+                        calmMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 380, damping: 32 }
+                      }
                     />
-                    <span>{item.label}</span>
-                  </span>
-                  {item.count > 0 && (
-                    <span
-                      className={`text-[11px] tabular-nums ${
-                        active ? 'font-semibold text-[#1F6E5C]' : 'text-[#788A84]'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
                   )}
-                </button>
-              );
-            })}
-          </nav>
 
+                  {weekDays.map((day, index) => {
+                    const dayEvents = eventsByDayKey.get(day.key) ?? [];
+                    const isEndpoint =
+                      selectedRange !== null &&
+                      (day.key === selectedRange.start || day.key === selectedRange.end);
+                    const inBand =
+                      selectedRange !== null &&
+                      day.key >= selectedRange.start &&
+                      day.key <= selectedRange.end;
+                    const isToday = day.key === todayKey;
+                    return (
+                      <button
+                        key={day.key}
+                        type="button"
+                        data-day-key={day.key}
+                        onPointerDown={(ev) =>
+                          selectDay(day.key, ev.clientX, ev.clientY)
+                        }
+                        onKeyDown={(ev) => handleDayKeyDown(ev, day.key, index)}
+                        aria-pressed={inBand}
+                        aria-label={`${day.date.toLocaleDateString('en-US', {
+                          weekday: 'long',
+                          month: 'long',
+                          day: 'numeric',
+                        })}, ${dayEvents.length} meeting${dayEvents.length === 1 ? '' : 's'}`}
+                        className={`relative z-10 flex flex-col items-center justify-center gap-1 rounded-[12px] py-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1F6E5C] ${
+                          isEndpoint
+                            ? 'apple-glass-ribbon-chip'
+                            : inBand
+                              ? 'text-[#123F35]'
+                              : 'text-[#2A3B36] hover:bg-[#15201D]/[0.04]'
+                        }`}
+                      >
+                        {rippleTick && rippleTick.key === day.key && !calmMotion && (
+                          <motion.span
+                            key={rippleTick.tick}
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-1/2 top-1/2 h-9 w-9 rounded-full border border-[#1F6E5C]/45"
+                            initial={{ scale: 0.4, opacity: 0.5, x: '-50%', y: '-50%' }}
+                            animate={{ scale: 2.6, opacity: 0, x: '-50%', y: '-50%' }}
+                            transition={{ duration: 0.62, ease: 'easeOut' }}
+                          />
+                        )}
+
+                        <motion.span
+                          key={isEndpoint ? 'chip' : isToday ? 'today' : 'plain'}
+                          initial={!calmMotion && isEndpoint ? { scale: 0.6 } : false}
+                          animate={{ scale: 1 }}
+                          transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                          className={`text-[13px] tabular-nums ${
+                            isEndpoint
+                              ? 'font-semibold'
+                              : isToday
+                                ? 'font-semibold text-[#1F6E5C] rounded-full px-1.5 ring-1 ring-[#1F6E5C]/40'
+                                : 'font-medium'
+                          }`}
+                        >
+                          {day.date.getDate()}
+                        </motion.span>
+                        <span className="flex h-1.5 items-center gap-0.5" aria-hidden="true">
+                          {dayEvents.slice(0, 3).map((ev) => (
+                            <span
+                              key={ev.id}
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                isEndpoint ? 'bg-white/90' : 'bg-[#1F6E5C]/70'
+                              }`}
+                            />
+                          ))}
+                          {dayEvents.length > 3 && (
+                            <span
+                              className={`text-[9px] font-semibold ${
+                                isEndpoint ? 'text-white/90' : 'text-[#5B6E68]'
+                              }`}
+                            >
+                              +{dayEvents.length - 3}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCalendarOpen(false);
+                  openView('week');
+                }}
+                className="mt-2 flex w-full items-center justify-between gap-2 border-t border-[#15201D]/[0.06] px-1 pt-2.5 text-left transition-colors hover:text-[#1F6E5C] cursor-pointer"
+              >
+                <span className="truncate text-[12px] font-medium text-[#15201D]">
+                  {detailHeading}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#5B6E68]" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* One soft light sweep as the panel lands. */}
+            {!calmMotion && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]"
+              >
+                <motion.span
+                  className="absolute inset-y-0 left-0 w-1/2"
+                  style={{
+                    background:
+                      'linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.42) 50%, rgba(255,255,255,0) 100%)',
+                  }}
+                  initial={{ x: '-110%', opacity: 0.9 }}
+                  animate={{ x: '240%', opacity: 0 }}
+                  transition={{ duration: 0.9, ease: 'easeOut', delay: 0.12 }}
+                />
+              </span>
+            )}
+
+            {/* The hem: a water line that swings once, then settles and fades. */}
+            {!calmMotion && (
+              <motion.svg
+                aria-hidden="true"
+                viewBox="0 0 460 12"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute bottom-0 left-0 h-3 w-full"
+              >
+                <motion.path
+                  fill="none"
+                  stroke="rgba(31, 110, 92, 0.28)"
+                  strokeWidth={1.5}
+                  strokeLinecap="round"
+                  initial={{
+                    d: 'M0 3 C 70 13, 140 -5, 210 6 S 350 12, 460 2',
+                    opacity: 1,
+                  }}
+                  animate={{
+                    d: 'M0 3 C 70 3, 140 3, 210 3 S 350 3, 460 3',
+                    opacity: 0,
+                  }}
+                  transition={{ duration: 0.7, ease: 'easeOut' }}
+                />
+              </motion.svg>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+
+
+
+        {/* 3B. Content slot: one floating panel beside the rail, never a permanent column */}
+        <AnimatePresence>
+          {railPanel !== 'none' && (
+            <motion.div
+              key="content-panel"
+              data-no-ripple
+              initial={calmMotion ? { opacity: 0 } : { opacity: 0, x: -12, scale: 0.985 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={
+                calmMotion
+                  ? { opacity: 0, transition: { duration: 0.15 } }
+                  : { opacity: 0, x: -8, scale: 0.985, transition: { duration: 0.18, ease: 'easeIn' } }
+              }
+              transition={calmMotion ? { duration: 0.15 } : { type: 'spring', stiffness: 320, damping: 30 }}
+              className={'pointer-events-auto absolute z-20 flex min-h-0 flex-col gap-3 left-14 right-3 bottom-24 max-h-[62vh] sm:bottom-auto sm:left-16 sm:right-auto sm:top-16 sm:max-h-[calc(100vh-8rem)] ' + (railPanel === 'graph' ? 'sm:w-[720px]' : 'sm:w-[440px]')}
+            >
+              {railPanel === 'projects' ? (
+                <div className="apple-glass-sheet flex min-h-0 w-full flex-col overflow-hidden rounded-[24px]">
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#15201D]/[0.07] px-4 py-3">
+                    <div className="text-[13px] font-semibold text-[#15201D]">Projects</div>
+                    <button
+                      type="button"
+                      onClick={() => setRailPanel('none')}
+                      aria-label="Close projects"
+                      className="rounded-lg p-1.5 text-[#6E807A] hover:bg-[#15201D]/[0.06] cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="ambient-scroll min-h-0 flex-1 overflow-y-auto p-3">
           {/* Projects List (Live Drag-and-Drop Targets!) */}
           <div className="mt-5 flex-1 min-h-0 flex flex-col">
             <div className="flex items-center justify-between px-2.5 pb-1.5">
@@ -1426,7 +2259,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                       key={proj.id}
                       type="button"
                       title={`${proj.title} · ${palette.name} Koi (${count} linked items)`}
-                      onClick={() => setNavView(`project:${proj.id}`)}
+                      onClick={() => openView(`project:${proj.id}`)}
                       onDragOver={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -1464,48 +2297,22 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
             </div>
           </div>
 
-          {/* Quiet Sidebar Footer: Sync & Settings Popover + Hide UI + Hackathon Demo Switch */}
-          <div className="mt-3 pt-2.5 border-t border-[#15201D]/[0.07] space-y-1">
-            <div ref={settingsRef} className="relative flex items-center gap-1">
-              <button
-                type="button"
-                aria-expanded={showSettingsPopover}
-                onClick={() => setShowSettingsPopover((prev) => !prev)}
-                className={`flex flex-1 items-center justify-between rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
-                  showSettingsPopover
-                    ? 'bg-[#15201D]/[0.07] text-[#15201D]'
-                    : 'text-[#4C5D57] hover:bg-[#15201D]/[0.045] hover:text-[#15201D]'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Settings2 className="h-3.5 w-3.5 text-[#667A74]" aria-hidden="true" />
-                  <span>Sync & Pond</span>
-                </span>
-                {isBusy && <Loader2 className="h-3 w-3 animate-spin text-[#1F6E5C]" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSettingsPopover(false);
-                  setUiHidden(true);
-                }}
-                title="Hide UI to view only the pond (Esc to restore)"
-                aria-label="Hide UI to view only the pond"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#667A74] hover:bg-[#15201D]/[0.05] hover:text-[#15201D] transition-colors cursor-pointer"
-              >
-                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-
-              <AnimatePresence>
-                {showSettingsPopover && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                    transition={{ duration: 0.15 }}
-                    className="apple-glass-popover absolute bottom-full left-0 mb-2 w-[264px] rounded-2xl p-2.5 z-50 space-y-1"
-                  >
+                  </div>
+                </div>
+              ) : railPanel === 'settings' ? (
+                <div className="apple-glass-sheet flex min-h-0 w-full flex-col overflow-hidden rounded-[24px]">
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#15201D]/[0.07] px-4 py-3">
+                    <div className="text-[13px] font-semibold text-[#15201D]">Sync &amp; Pond</div>
+                    <button
+                      type="button"
+                      onClick={() => setRailPanel('none')}
+                      aria-label="Close settings"
+                      className="rounded-lg p-1.5 text-[#6E807A] hover:bg-[#15201D]/[0.06] cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="ambient-scroll min-h-0 flex-1 overflow-y-auto p-3 space-y-1">
                     <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#6E807A]">
                       Local Sync
                     </div>
@@ -1513,7 +2320,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                       type="button"
                       disabled={isBusy}
                       onClick={() => {
-                        setShowSettingsPopover(false);
+                        setRailPanel('none');
                         void onSyncCalendar();
                       }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12.5px] font-medium text-[#15201D] hover:bg-[#15201D]/[0.05] disabled:opacity-50 cursor-pointer"
@@ -1536,7 +2343,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                         onSubmit={(e) => {
                           e.preventDefault();
                           if (!folderPathInput.trim() || isBusy) return;
-                          setShowSettingsPopover(false);
+                          setRailPanel('none');
                           setShowFolderScanInput(false);
                           void onScanFolder(folderPathInput.trim(), activeProjectId || undefined);
                         }}
@@ -1564,7 +2371,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => {
-                          setShowSettingsPopover(false);
+                          setRailPanel('none');
                           void onSyncMail();
                         }}
                         className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12.5px] font-medium text-[#15201D] hover:bg-[#15201D]/[0.05] disabled:opacity-50 cursor-pointer"
@@ -1623,23 +2430,6 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowSettingsPopover(false);
-                        setUiHidden(true);
-                      }}
-                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] font-medium text-[#15201D] hover:bg-[#15201D]/[0.05] cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-2.5">
-                        <EyeOff className="h-3.5 w-3.5 text-[#6E807A]" />
-                        <span>Hide UI (Pond Only)</span>
-                      </span>
-                      <span className="rounded-full bg-[#15201D]/[0.07] px-2 py-0.5 text-[10.5px] font-semibold text-[#5B6E68]">
-                        Esc
-                      </span>
-                    </button>
-
                     <div className="my-1 border-t border-[#15201D]/[0.07]" />
                     <div className="px-2.5 py-1.5 text-[11px] text-[#5B6E68] space-y-0.5">
                       <div className="flex items-center gap-1.5 font-medium text-[#15201D]">
@@ -1660,7 +2450,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => {
-                          setShowSettingsPopover(false);
+                          setRailPanel('none');
                           if (
                             window.confirm(
                               'Clear all items from your private My Week workspace?'
@@ -1675,53 +2465,31 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                         <span>Clear My Week</span>
                       </button>
                     )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <button
-              type="button"
-              onClick={onSwitchToDemo}
-              className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium text-[#4C5D57] hover:bg-[#15201D]/[0.045] hover:text-[#15201D] transition-colors cursor-pointer"
-            >
-              <span>Hackathon Demo</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#788A84]" aria-hidden="true" />
-            </button>
-          </div>
-        </aside>
-
-        {/* 3B. Center Workspace (Frosted Main Sheet OR Transparent "Beneath the Surface" Pond Graph) */}
-        <div className="relative z-10 flex flex-1 min-w-0 flex-col gap-3 min-h-0">
-          {/* Compact Mobile Nav Strip (< sm) */}
-          <div className="mb-2 flex sm:hidden items-center justify-between gap-2 apple-glass-bar rounded-full px-3 py-1.5">
-            <span className="font-editorial text-lg text-[#15201D]">Ambient</span>
-            <div className="flex items-center gap-1">
-              {(['week', 'inbox', 'files', 'graph'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setNavView(tab)}
-                  className={`rounded-full px-2.5 py-1 text-[11.5px] font-medium capitalize ${
-                    navView === tab
-                      ? 'bg-[#1F6E5C] text-white'
-                      : 'text-[#4C5D57]'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={onSwitchToDemo}
-                className="rounded-full px-2 py-1 text-[11px] text-[#5B6E68]"
-              >
-                Demo
-              </button>
-            </div>
-          </div>
-
-          {navView === 'graph' ? (
+                    <div className="my-1 border-t border-[#15201D]/[0.07]" />
+                    <button
+                      type="button"
+                      onClick={() => setIdleFadeEnabled((prev) => !prev)}
+                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] font-medium text-[#15201D] hover:bg-[#15201D]/[0.05] cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <Eye className="h-3.5 w-3.5 text-[#6E807A]" />
+                        <span>Fade controls when idle</span>
+                      </span>
+                      <span className={'rounded-full px-2 py-0.5 text-[10.5px] font-semibold ' + (idleFadeEnabled ? 'bg-[#1F6E5C] text-white' : 'bg-[#15201D]/[0.07] text-[#5B6E68]')}>
+                        {idleFadeEnabled ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSwitchToDemo}
+                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] font-medium text-[#4C5D57] hover:bg-[#15201D]/[0.045] hover:text-[#15201D] cursor-pointer"
+                    >
+                      <span>Hackathon Demo</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[#788A84]" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ) : navView === 'graph' ? (
             /* "Beneath the Surface" — Pond shines right through behind frosted Relate nodes */
             <div className="flex-1 min-h-0">
               <ContextGraphPanel
@@ -1743,7 +2511,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
             /* Calm Frosted Apple Sheet centered cleanly with breathing pond margins around it */
             <main
               data-no-ripple
-              className="apple-glass-sheet mx-auto flex-1 min-h-0 w-full max-w-[820px] overflow-y-auto ambient-scroll rounded-[24px] px-6 py-6 sm:px-9 sm:py-7"
+              className="apple-glass-sheet flex-1 min-h-0 w-full overflow-y-auto ambient-scroll rounded-[24px] px-5 py-5"
             >
               <div className="mx-auto max-w-[700px] space-y-6">
                 {/* Editorial View Heading */}
@@ -2030,7 +2798,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                                   type="button"
                                   onClick={() => {
                                     onSelectGraphNode(nudge.primaryNodeId, false);
-                                    setNavView('graph');
+                                    openView('graph');
                                   }}
                                   className="shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium text-[#1F6E5C] hover:bg-[#1F6E5C]/10 transition-colors cursor-pointer"
                                 >
@@ -2043,12 +2811,11 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                       </section>
                     )}
 
-                    {/* Upcoming Meetings */}
+                    {/* Meetings for the visible week, or for the selected day / span */}
                     <section className="space-y-2.5">
                       <h2 className="px-1 text-[11.5px] font-semibold tracking-wide text-[#647871]">
-                        Upcoming Meetings
+                        {detailHeading}
                       </h2>
-
                       {events.length === 0 && activeWorkItems.length === 0 ? (
                         <div className="rounded-3xl border border-dashed border-[#15201D]/12 bg-white/45 px-8 py-12 text-center">
                           <div className="mx-auto mb-3 flex justify-center">
@@ -2065,118 +2832,28 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                             Drop any file anywhere onto the pond, sync your Mac Calendar, or ask Ambient below to start organizing your week.
                           </p>
                         </div>
+                      
                       ) : events.length === 0 ? (
                         <p className="px-1 text-[13px] text-[#6E807A]">
                           No meetings scheduled yet — sync your Mac Calendar or click New Meeting above.
                         </p>
+                      
+                      ) : selectedEvents.length === 0 ? (
+                        <p className="px-1 text-[13px] text-[#6E807A]">
+                          {selectedRange
+                            ? 'Nothing scheduled on this day — pick another day or step the week.'
+                            : 'No meetings this week — sync your Mac Calendar, click New Meeting above, or step the week.'}
+                        </p>
                       ) : (
-                        <div className="space-y-2.5">
-                          {events.map((ev) => {
-                            const startsAt =
-                              typeof ev.properties.startsAt === 'string'
-                                ? ev.properties.startsAt
-                                : undefined;
-                            const connected = getConnectedNodes(ev.id);
-                            const attendees = connected.filter((n) => n.label === 'Person');
-                            const linkedWork = connected.filter(
-                              (n) =>
-                                (n.label === 'Document' || n.label === 'Task' || n.label === 'Project') &&
-                                n.properties.resolved !== true &&
-                                n.properties.status !== 'Done'
-                            );
+                        <div className="space-y-2.5">{selectedEvents.map(renderMeetingCard)}</div>
+                      )}
 
-                            return (
-                              <div
-                                key={ev.id}
-                                className="group rounded-2xl border border-[#15201D]/[0.07] bg-white/65 px-4 py-3.5 transition-colors hover:bg-white/85"
-                              >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div
-                                    className="min-w-0 cursor-pointer"
-                                    onClick={() => openInspector(ev)}
-                                  >
-                                    <div className="flex items-center gap-2 text-[11.5px] font-medium text-[#1F6E5C]">
-                                      <span>{formatDayHeading(startsAt)}</span>
-                                      {startsAt && (
-                                        <>
-                                          <span className="opacity-40">·</span>
-                                          <span className="tabular-nums">{formatTimeShort(startsAt)}</span>
-                                        </>
-                                      )}
-                                      {typeof ev.properties.location === 'string' &&
-                                        ev.properties.location.trim() && (
-                                          <>
-                                            <span className="opacity-40">·</span>
-                                            <span className="truncate max-w-[200px] text-[#647871]">
-                                              {ev.properties.location}
-                                            </span>
-                                          </>
-                                        )}
-                                    </div>
-                                    <div className="mt-0.5 text-[15px] font-semibold text-[#15201D]">
-                                      {ev.title}
-                                    </div>
-                                    {attendees.length > 0 && (
-                                      <div className="mt-0.5 text-[12px] text-[#647871]">
-                                        With {attendees.map((p) => p.title).join(', ')}
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                      type="button"
-                                      disabled={isQuerying}
-                                      onClick={() => handlePrepMeeting(ev)}
-                                      title={`Prep brief for ${ev.title} with local AI`}
-                                      className="inline-flex items-center gap-1 rounded-full border border-[#1F6E5C]/20 bg-[#1F6E5C]/[0.07] px-2.5 py-1 text-[11.5px] font-medium text-[#165446] hover:bg-[#1F6E5C]/15 transition-colors cursor-pointer"
-                                    >
-                                      <Sparkles className="h-3 w-3" aria-hidden="true" />
-                                      <span>Prep</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        onSelectGraphNode(ev.id, false);
-                                        setNavView('graph');
-                                      }}
-                                      title="View in Pond Graph"
-                                      className="rounded-lg p-1.5 text-[#5C726B] opacity-0 group-hover:opacity-100 hover:bg-[#15201D]/[0.06] transition-opacity cursor-pointer"
-                                    >
-                                      <Network className="h-3.5 w-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={isBusy}
-                                      onClick={() => void onDeleteItem(ev.id)}
-                                      title="Delete meeting"
-                                      className="rounded-lg p-1.5 text-[#7A8C86] opacity-0 group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-700 transition-opacity cursor-pointer"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {linkedWork.length > 0 && (
-                                  <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#15201D]/[0.06] pt-2.5">
-                                    {linkedWork.map((item) => (
-                                      <button
-                                        key={item.id}
-                                        type="button"
-                                        onClick={() => openInspector(item)}
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-[#15201D]/[0.05] px-2.5 py-1 text-[11.5px] font-medium text-[#2A3B36] hover:bg-[#1F6E5C]/12 hover:text-[#123F35] transition-colors cursor-pointer"
-                                      >
-                                        <span
-                                          className={`h-1.5 w-1.5 rounded-full ${NODE_DOT[item.label] ?? 'bg-stone-400'}`}
-                                        />
-                                        <span className="truncate max-w-[200px]">{item.title}</span>
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
+                      {undatedEvents.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          <h3 className="px-1 text-[11px] font-semibold tracking-wide text-[#6E807A]">
+                            Undated · {undatedEvents.length}
+                          </h3>
+                          <div className="space-y-2.5">{undatedEvents.map(renderMeetingCard)}</div>
                         </div>
                       )}
                     </section>
@@ -2297,7 +2974,11 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                 )}
               </div>
             </main>
+              )}
+            </motion.div>
           )}
+        </AnimatePresence>
+
 
           {/* 3C. Floating macOS "File It" Glass Sheet (Smart Organize Proposal + Multi-File Queue) */}
           <AnimatePresence>
@@ -2308,7 +2989,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 12, scale: 0.97 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                className="pointer-events-auto absolute bottom-[84px] left-1/2 z-30 w-[min(560px,94%)] -translate-x-1/2"
+                className="pointer-events-auto absolute bottom-24 left-0 right-0 z-40 mx-auto w-[min(560px,calc(100vw-2rem))]"
               >
                 <div className="apple-glass-popover rounded-[24px] p-5">
                   {isBatchFiling || (isTriaging && !triageProposal) ? (
@@ -2584,111 +3265,34 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
             )}
           </AnimatePresence>
 
-          {/* 3D. Floating Bottom Spotlight Bar + Living Dewdrop Orb (sits cleanly below the sheet over open water!) */}
-          <div
-            data-no-ripple
-            className="relative z-20 flex shrink-0 flex-col items-center gap-1.5 pt-0.5"
-          >
-            <AnimatePresence>
-              {pondWhisper && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 4 }}
-                  className="rounded-full bg-[#14352E]/85 px-3.5 py-1 text-[11.5px] font-medium text-emerald-50 backdrop-blur-md shadow-sm"
-                >
-                  {pondWhisper}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <form
-              onSubmit={(e) => void handleBarSubmit(e)}
-              className="apple-glass-bar flex w-full max-w-[600px] items-center gap-2 rounded-full pl-2 pr-2 py-1.5"
-            >
-              <AmbientOrb
-                phase={pondPhase}
-                size="md"
-                ollamaActive={aiStatus?.ollamaReachable}
-                onClick={() => {
-                  setInspectingNodeId(null);
-                  onAiPaneOpenChange(!aiPaneOpen);
-                }}
-                title="Toggle Ambient AI assistant (⌘K)"
-              />
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  const picked = Array.from(e.target.files ?? []);
-                  if (picked.length > 0) {
-                    void processDroppedOrPickedFiles(picked, activeProjectId || undefined);
-                  }
-                  e.target.value = '';
-                }}
-              />
-
-              <input
-                ref={barInputRef}
-                type="text"
-                value={barInput}
-                onChange={(e) => setBarInput(e.target.value)}
-                placeholder="Drop a file, note, or ask Ambient…"
-                className="flex-1 min-w-0 bg-transparent px-1 text-[13.5px] text-[#15201D] placeholder:text-[#788A84] focus:outline-none"
-              />
-
-              <button
-                type="button"
-                disabled={isBusy || isTriaging}
-                onClick={() => fileInputRef.current?.click()}
-                title="Attach & organize a file"
-                aria-label="Attach a file"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[#5B6E68] hover:bg-[#15201D]/[0.06] hover:text-[#15201D] transition-colors cursor-pointer"
+        {/* 3D. The orb: the only control at the bottom, and the way into chat */}
+        <div
+          data-no-ripple
+          className={chromeInteractive + ' transition-opacity duration-300 ' + orbFade + ' absolute bottom-6 left-0 right-0 z-30 mx-auto flex w-full max-w-[520px] flex-col items-center gap-2 px-4'}
+        >
+          <AnimatePresence>
+            {pondWhisper && (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 4 }}
+                className="rounded-full bg-[#14352E]/85 px-3.5 py-1 text-[11.5px] font-medium text-emerald-50 backdrop-blur-md shadow-sm"
               >
-                <Paperclip className="h-4 w-4" aria-hidden="true" />
-              </button>
+                {pondWhisper}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-              {barInput.trim().length > 0 && !looksLikeAiPrompt(barInput) && (
-                <button
-                  type="button"
-                  disabled={isBusy || isTriaging}
-                  onClick={() => {
-                    const text = barInput.trim();
-                    if (!text) return;
-                    setTriageDraftText(text);
-                    void onTriage({ text }).then((p) => {
-                      if (p) applyTriageProposal(p, activeProjectId || undefined);
-                    });
-                  }}
-                  title="Smart Organize with AI"
-                  aria-label="Smart Organize with AI"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-[#1F6E5C] hover:bg-[#1F6E5C]/12 transition-colors cursor-pointer"
-                >
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                </button>
-              )}
-
-              <button
-                type="submit"
-                disabled={(!barInput.trim() && !attachedFile) || isBusy || isTriaging || isQuerying}
-                aria-label="Send or capture"
-                className={`flex h-8 w-8 items-center justify-center rounded-full transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed ${
-                  barInput.trim() || attachedFile
-                    ? 'bg-[#1F6E5C] text-white hover:bg-[#18594A]'
-                    : 'bg-[#15201D]/[0.08] text-[#7A8C86]'
-                }`}
-              >
-                {isQuerying || isTriaging ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            </form>
-          </div>
+          <AmbientOrb
+            phase={pondPhase}
+            size="md"
+            ollamaActive={aiStatus?.ollamaReachable}
+            onClick={() => {
+              setInspectingNodeId(null);
+              onAiPaneOpenChange(!aiPaneOpen);
+            }}
+            title="Ask Ambient (⌘K)"
+          />
         </div>
 
         {/* 3E. Side-by-Side Frosted Right Pane (AI Chat OR Item Inspector — NO screen dimming!) */}
@@ -2697,15 +3301,27 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
             <motion.aside
               data-no-ripple
               key={rightPaneMode}
-              initial={{ opacity: 0, x: 24, width: 0 }}
-              animate={{ opacity: 1, x: 0, width: 356 }}
-              exit={{ opacity: 0, x: 24, width: 0 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-              className="apple-glass-sheet relative z-20 hidden md:flex shrink-0 flex-col overflow-hidden rounded-[22px]"
+              initial={
+                calmMotion
+                  ? { opacity: 0 }
+                  : rightPaneMode === 'ai'
+                    ? { opacity: 0, y: 16 }
+                    : { opacity: 0, x: -12 }
+              }
+              animate={{ opacity: 1, x: 0, y: 0 }}
+              exit={
+                calmMotion
+                  ? { opacity: 0, transition: { duration: 0.15 } }
+                  : rightPaneMode === 'ai'
+                    ? { opacity: 0, y: 10, transition: { duration: 0.18, ease: 'easeIn' } }
+                    : { opacity: 0, x: -8, transition: { duration: 0.18, ease: 'easeIn' } }
+              }
+              transition={calmMotion ? { duration: 0.15 } : { type: 'spring', stiffness: 320, damping: 30 }}
+              className={'apple-glass-sheet pointer-events-auto absolute z-30 flex min-h-0 flex-col overflow-hidden rounded-[22px] ' + (rightPaneMode === 'ai' ? 'bottom-24 left-3 right-3 mx-auto w-auto max-w-[520px] max-h-[min(520px,calc(100vh-9rem))] sm:left-0 sm:right-0' : 'left-14 right-3 bottom-24 max-h-[62vh] sm:bottom-auto sm:left-16 sm:right-auto sm:top-16 sm:w-[440px] sm:max-h-[calc(100vh-8rem)]')}
             >
               {rightPaneMode === 'ai' ? (
                 /* ========== SIDE-BY-SIDE AMBIENT AI PANE ========== */
-                <div className="flex h-full w-[356px] flex-col">
+                <div className="flex h-full w-full min-h-0 flex-col">
                   <div className="flex items-center justify-between gap-2 border-b border-[#15201D]/[0.07] px-4 py-3.5 shrink-0">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <AmbientOrb
@@ -2869,33 +3485,88 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                     )}
                   </div>
 
-                  <form
-                    onSubmit={(e) => void handleRightChatSubmit(e)}
-                    className="border-t border-[#15201D]/[0.07] p-3 shrink-0"
-                  >
-                    <div className="flex items-center gap-1.5 rounded-full border border-[#15201D]/12 bg-white/90 pl-3.5 pr-1.5 py-1">
-                      <input
-                        type="text"
-                        value={chatInput}
-                        onChange={(e) => setChatInput(e.target.value)}
-                        placeholder="Ask or tell Ambient what to do…"
-                        className="flex-1 bg-transparent text-[12.5px] text-[#15201D] placeholder:text-[#7A8C86] focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!chatInput.trim() || isQuerying}
-                        aria-label="Send message"
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1F6E5C] text-white disabled:opacity-40 cursor-pointer"
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </form>
+                  <div className="shrink-0 border-t border-[#15201D]/[0.07] p-3">
+            <form
+              onSubmit={(e) => void handleBarSubmit(e)}
+              className="flex w-full items-center gap-2 rounded-full border border-[#15201D]/12 bg-white/90 pl-2 pr-2 py-1.5"
+            >
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  const picked = Array.from(e.target.files ?? []);
+                  if (picked.length > 0) {
+                    void processDroppedOrPickedFiles(picked, activeProjectId || undefined);
+                  }
+                  e.target.value = '';
+                }}
+              />
+
+              <input
+                ref={barInputRef}
+                type="text"
+                value={barInput}
+                onChange={(e) => setBarInput(e.target.value)}
+                placeholder="Drop a file, note, or ask Ambient…"
+                className="flex-1 min-w-0 bg-transparent px-1 text-[13.5px] text-[#15201D] placeholder:text-[#788A84] focus:outline-none"
+              />
+
+              <button
+                type="button"
+                disabled={isBusy || isTriaging}
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach & organize a file"
+                aria-label="Attach a file"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#5B6E68] hover:bg-[#15201D]/[0.06] hover:text-[#15201D] transition-colors cursor-pointer"
+              >
+                <Paperclip className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {barInput.trim().length > 0 && !looksLikeAiPrompt(barInput) && (
+                <button
+                  type="button"
+                  disabled={isBusy || isTriaging}
+                  onClick={() => {
+                    const text = barInput.trim();
+                    if (!text) return;
+                    setTriageDraftText(text);
+                    void onTriage({ text }).then((p) => {
+                      if (p) applyTriageProposal(p, activeProjectId || undefined);
+                    });
+                  }}
+                  title="Smart Organize with AI"
+                  aria-label="Smart Organize with AI"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-[#1F6E5C] hover:bg-[#1F6E5C]/12 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+
+              <button
+                type="submit"
+                disabled={(!barInput.trim() && !attachedFile) || isBusy || isTriaging || isQuerying}
+                aria-label="Send or capture"
+                className={`flex h-8 w-8 items-center justify-center rounded-full transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed ${
+                  barInput.trim() || attachedFile
+                    ? 'bg-[#1F6E5C] text-white hover:bg-[#18594A]'
+                    : 'bg-[#15201D]/[0.08] text-[#7A8C86]'
+                }`}
+              >
+                {isQuerying || isTriaging ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </form>                  </div>
                 </div>
               ) : (
                 /* ========== SIDE-BY-SIDE ITEM INSPECTOR PANE ========== */
                 inspectingNode && (
-                  <div className="flex h-full w-[356px] flex-col">
+                  <div className="flex h-full w-full min-h-0 flex-col">
                     <div className="flex items-center justify-between gap-2 border-b border-[#15201D]/[0.07] px-4 py-3.5 shrink-0">
                       <div className="min-w-0">
                         <div className="text-[11px] font-medium capitalize text-[#647871]">
@@ -2907,11 +3578,13 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setInspectingNodeId(null)}
-                        aria-label="Close inspector"
-                        className="rounded-lg p-1.5 text-[#6E807A] hover:bg-[#15201D]/[0.06] cursor-pointer"
+                        onClick={closeInspector}
+                        aria-label="Back"
+                        title="Back"
+                        className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[12px] font-medium text-[#4C5D57] hover:bg-[#15201D]/[0.06] hover:text-[#15201D] cursor-pointer"
                       >
-                        <X className="h-4 w-4" />
+                        <ChevronLeft className="h-4 w-4" />
+                        <span>Back</span>
                       </button>
                     </div>
 
@@ -3054,7 +3727,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                             onClick={() => {
                               onSelectGraphNode(inspectingNode.id, false);
                               setInspectingNodeId(null);
-                              setNavView('graph');
+                              openView('graph');
                             }}
                             className="inline-flex items-center gap-1 rounded-full bg-[#15201D]/[0.05] px-3 py-1.5 text-[12px] font-medium text-[#2A3B36] hover:bg-[#15201D]/[0.1] cursor-pointer"
                           >
