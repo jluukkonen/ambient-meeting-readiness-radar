@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Code2,
   Cpu,
+  Eye,
+  EyeOff,
   FileText,
   FolderOpen,
   FolderSearch,
@@ -274,6 +276,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
 }) => {
   const [navView, setNavView] = useState<PersonalNavView>('week');
   const [inspectingNodeId, setInspectingNodeId] = useState<string | null>(null);
+  const [uiHidden, setUiHidden] = useState(false);
 
   // Settings / Sync popover
   const [showSettingsPopover, setShowSettingsPopover] = useState(false);
@@ -509,6 +512,7 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
       if (event.key === 'Escape') {
         setShowSettingsPopover(false);
         if (triageProposal) clearTriageState();
+        if (uiHidden) setUiHidden(false);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -1209,8 +1213,9 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
         latestRipple={latestRipple}
         projectKois={projectKois}
         feedState={feedState}
-        immersiveGraph={navView === 'graph'}
+        immersiveGraph={navView === 'graph' || uiHidden}
         onSelectProjectKoi={(projId) => {
+          setUiHidden(false);
           setNavView(`project:${projId}`);
         }}
       />
@@ -1239,7 +1244,11 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
       </AnimatePresence>
 
       {/* 3. Main Floating Apple Frosted-Glass Layout */}
-      <div className="relative z-10 flex h-full w-full gap-4 p-3.5 lg:p-6 min-h-0">
+      <div
+        className={`relative z-10 flex h-full w-full gap-4 p-3.5 lg:p-6 min-h-0 transition-opacity duration-300 ${
+          uiHidden ? 'opacity-0 pointer-events-none select-none' : 'opacity-100'
+        }`}
+      >
         {/* 3A. Left Translucent macOS Sidebar (z-30 so Sync & Pond popover floats cleanly above main sheet) */}
         <aside
           aria-label="Workspace navigation"
@@ -1455,14 +1464,14 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
             </div>
           </div>
 
-          {/* Quiet Sidebar Footer: Sync & Settings Popover + Hackathon Demo Switch */}
+          {/* Quiet Sidebar Footer: Sync & Settings Popover + Hide UI + Hackathon Demo Switch */}
           <div className="mt-3 pt-2.5 border-t border-[#15201D]/[0.07] space-y-1">
-            <div ref={settingsRef} className="relative">
+            <div ref={settingsRef} className="relative flex items-center gap-1">
               <button
                 type="button"
                 aria-expanded={showSettingsPopover}
                 onClick={() => setShowSettingsPopover((prev) => !prev)}
-                className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                className={`flex flex-1 items-center justify-between rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
                   showSettingsPopover
                     ? 'bg-[#15201D]/[0.07] text-[#15201D]'
                     : 'text-[#4C5D57] hover:bg-[#15201D]/[0.045] hover:text-[#15201D]'
@@ -1473,6 +1482,19 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                   <span>Sync & Pond</span>
                 </span>
                 {isBusy && <Loader2 className="h-3 w-3 animate-spin text-[#1F6E5C]" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsPopover(false);
+                  setUiHidden(true);
+                }}
+                title="Hide UI to view only the pond (Esc to restore)"
+                aria-label="Hide UI to view only the pond"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#667A74] hover:bg-[#15201D]/[0.05] hover:text-[#15201D] transition-colors cursor-pointer"
+              >
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
 
               <AnimatePresence>
@@ -1598,6 +1620,23 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                         }`}
                       >
                         {pondSoundEnabled ? 'On' : 'Off'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSettingsPopover(false);
+                        setUiHidden(true);
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] font-medium text-[#15201D] hover:bg-[#15201D]/[0.05] cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <EyeOff className="h-3.5 w-3.5 text-[#6E807A]" />
+                        <span>Hide UI (Pond Only)</span>
+                      </span>
+                      <span className="rounded-full bg-[#15201D]/[0.07] px-2 py-0.5 text-[10.5px] font-semibold text-[#5B6E68]">
+                        Esc
                       </span>
                     </button>
 
@@ -3041,6 +3080,26 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
           )}
         </AnimatePresence>
       </div>
+
+      {/* Floating Show UI pill when viewing only the pond */}
+      <AnimatePresence>
+        {uiHidden && (
+          <motion.button
+            data-no-ripple
+            type="button"
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.96 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setUiHidden(false)}
+            title="Show Ambient UI (or press Esc)"
+            className="apple-glass-bar fixed bottom-5 left-5 z-40 inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[12.5px] font-medium text-[#15201D] hover:bg-white transition-colors cursor-pointer"
+          >
+            <Eye className="h-3.5 w-3.5 text-[#1F6E5C]" aria-hidden="true" />
+            <span>Show UI</span>
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
