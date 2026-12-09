@@ -17,6 +17,7 @@ const ALLOWED_VISUAL_FILES = new Set([
   'src/components/ApplePersonalShell.tsx',
   'src/components/ContextGraphPanel.tsx',
   'src/index.css',
+  'desktop/index.html',
 ]);
 
 const ALLOWED_VISUAL_PREFIXES = ['src/components/pond/'];

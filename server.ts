@@ -39,6 +39,8 @@ import {
 import {
   commitPersonalTriage,
   getAiProviderStatus,
+  moveVaultFileForNode,
+  openVaultFile,
   revealVaultFile,
   runPersonalAgentChat,
   triagePersonalCapture,
@@ -58,6 +60,25 @@ async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
 
   app.use(express.json({ limit: '30mb' }));
+
+  // Local-only CORS for the optional standalone macOS Desktop Drop-Orb (desktop/)
+  app.use('/api/personal', (req, res, next) => {
+    const origin = req.headers.origin;
+    const isLocalOrigin =
+      origin === 'null' ||
+      (typeof origin === 'string' &&
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin));
+    if (isLocalOrigin && origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   app.post('/api/ambient/query', async (req, res) => {
     const { question, scenarioId: requestedScenarioId } = req.body as {
@@ -671,6 +692,52 @@ async function startServer() {
         return;
       }
       const message = error instanceof Error ? error.message : 'Could not open Finder';
+      res.status(503).json({ error: message });
+    }
+  });
+
+  app.post('/api/personal/open-file', async (req, res) => {
+    const { vaultPath } = (req.body ?? {}) as { vaultPath?: unknown };
+    if (typeof vaultPath !== 'string' || !vaultPath.trim()) {
+      res.status(400).json({ error: 'vaultPath is required.' });
+      return;
+    }
+    try {
+      await openVaultFile(vaultPath);
+      res.json({ ok: true });
+    } catch (error) {
+      if (error instanceof PersonalInputError) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'Could not open file';
+      res.status(503).json({ error: message });
+    }
+  });
+
+  app.post('/api/personal/move-item', async (req, res) => {
+    const { nodeId, targetProjectId, targetFolder } = (req.body ?? {}) as {
+      nodeId?: unknown;
+      targetProjectId?: unknown;
+      targetFolder?: unknown;
+    };
+    if (typeof nodeId !== 'string' || !nodeId.trim()) {
+      res.status(400).json({ error: 'nodeId is required.' });
+      return;
+    }
+    try {
+      const result = await moveVaultFileForNode(
+        nodeId.trim(),
+        typeof targetFolder === 'string' ? targetFolder : undefined,
+        typeof targetProjectId === 'string' ? targetProjectId : undefined
+      );
+      res.json(result);
+    } catch (error) {
+      if (error instanceof PersonalInputError) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'Could not move item';
       res.status(503).json({ error: message });
     }
   });

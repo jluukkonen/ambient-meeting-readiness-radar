@@ -37,6 +37,8 @@ import {
   commitPersonalTriage,
   runPersonalAgent,
   revealPersonalVaultFile,
+  openPersonalVaultFile,
+  movePersonalItemToProject,
   ScenarioId,
   ProactiveNudge,
   GraphNeighborhood,
@@ -171,8 +173,31 @@ export default function App() {
 
   const [isAskOpen, setIsAskOpen] = useState(false);
   const [messages, setMessages] = useState<ChatTurn[]>([]);
+  const [personalMessages, setPersonalMessages] = useState<ChatTurn[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('ambient:personalChat');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as ChatTurn[]).slice(-30) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isQuerying, setIsQuerying] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        'ambient:personalChat',
+        JSON.stringify(personalMessages.slice(-30))
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }, [personalMessages]);
 
   const showToast = (message: string, tone: ToastState['tone'] = 'neutral') => {
     setToast({ id: Date.now(), message, tone });
@@ -592,7 +617,11 @@ export default function App() {
       timestamp: nowTime,
     };
 
-    setMessages((prev) => [...prev, userTurn]);
+    if (workspaceMode === 'personal') {
+      setPersonalMessages((prev) => [...prev, userTurn]);
+    } else {
+      setMessages((prev) => [...prev, userTurn]);
+    }
     setIsQuerying(true);
 
     try {
@@ -604,7 +633,7 @@ export default function App() {
             ? `Thinking with ${personalAiStatus.model ?? 'qwen3.5:4b'}…`
             : 'Searching your Relate graph…'
         );
-        const historyPayload = messages.slice(-8).map((m) => ({
+        const historyPayload = personalMessages.slice(-8).map((m) => ({
           role: m.role,
           content: m.text,
         }));
@@ -633,7 +662,11 @@ export default function App() {
         timestamp: result.timestamp,
         queryResult: result,
       };
-      setMessages((prev) => [...prev, assistantTurn]);
+      if (workspaceMode === 'personal') {
+        setPersonalMessages((prev) => [...prev, assistantTurn]);
+      } else {
+        setMessages((prev) => [...prev, assistantTurn]);
+      }
 
       if (result.referencedNodeIds.length > 0) {
         if (workspaceMode === 'personal') {
@@ -939,6 +972,41 @@ export default function App() {
     }
   };
 
+  const handlePersonalOpenVaultFile = async (vaultPath: string) => {
+    try {
+      await openPersonalVaultFile(vaultPath);
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Could not open file.',
+        'error'
+      );
+    }
+  };
+
+  const handlePersonalMoveItemToProject = async (
+    nodeId: string,
+    targetProjectId: string
+  ) => {
+    setIsPersonalBusy(true);
+    setPondPhase('filing');
+    const proj = personalProjects.find((p) => p.id === targetProjectId);
+    setPondWhisper(proj ? `Feeding to ${proj.title} koi…` : 'Moving item…');
+    try {
+      const result = await movePersonalItemToProject({ nodeId, targetProjectId });
+      applyPersonalState(result);
+      flashPondDone(result.summary);
+    } catch (error) {
+      setPondPhase('idle');
+      setPondWhisper(null);
+      showToast(
+        error instanceof Error ? error.message : 'Could not move item to project.',
+        'error'
+      );
+    } finally {
+      setIsPersonalBusy(false);
+    }
+  };
+
   const handleAskAssistantFromNudge = (nudge: ProactiveNudge) => {
     setSelectedNudgeId(nudge.id);
     setSelectedNodeId(nudge.primaryNodeId);
@@ -1023,7 +1091,7 @@ export default function App() {
           isBusy={isPersonalBusy}
           isTriaging={isPersonalTriaging}
           isQuerying={isQuerying}
-          messages={messages}
+          messages={personalMessages}
           selectedNodeId={personalSelectedNodeId}
           selectedNudgeId={personalSelectedNudgeId}
           neighborhood={personalNeighborhood}
@@ -1062,8 +1130,10 @@ export default function App() {
           onTriage={handlePersonalTriage}
           onCommitTriage={handlePersonalCommitTriage}
           onSendQuestion={handleSendQuestion}
-          onClearChatHistory={() => setMessages([])}
+          onClearChatHistory={() => setPersonalMessages([])}
           onRevealVaultFile={handlePersonalRevealVaultFile}
+          onOpenVaultFile={handlePersonalOpenVaultFile}
+          onMoveItemToProject={handlePersonalMoveItemToProject}
           onSyncCalendar={handlePersonalSyncCalendar}
           onSyncMail={handlePersonalSyncMail}
           onScanFolder={handlePersonalScanFolder}

@@ -154,12 +154,20 @@ export async function saveFileToVault(
 
 export async function moveVaultFileForNode(
   nodeId: string,
-  targetFolder: string,
+  targetFolder?: string,
   targetProjectId?: string
-): Promise<PersonalStateResponse & { newVaultPath?: string }> {
+): Promise<PersonalStateResponse & { newVaultPath?: string; summary: string }> {
   const state = await getPersonalState();
   const node = state.graph.nodes.find((n) => n.id === nodeId);
-  if (!node) throw new PersonalInputError('Document not found.');
+  if (!node) throw new PersonalInputError('Item not found.');
+
+  const targetProj = targetProjectId
+    ? state.projects.find((p) => p.id === targetProjectId)
+    : undefined;
+  const resolvedFolder = sanitizeFolderRelativePath(
+    targetFolder?.trim() ||
+      (targetProj ? `Projects/${sanitizeSegment(targetProj.title)}` : 'Inbox')
+  );
 
   let newVaultPath: string | undefined;
   const currentVaultPath =
@@ -170,37 +178,50 @@ export async function moveVaultFileForNode(
     if (!resolvedCurrent.startsWith(AMBIENT_VAULT_ROOT + sep)) {
       throw new PersonalInputError('File is outside AmbientVault.');
     }
-    const nextPath = resolveInsideVault(targetFolder, basename(resolvedCurrent));
-    await mkdir(resolve(nextPath, '..'), { recursive: true });
-    await rename(resolvedCurrent, nextPath);
-    newVaultPath = nextPath;
-
-    await updatePersonalNode(node.id, {
-      content: typeof node.properties.content === 'string' ? node.properties.content : undefined,
-    });
-  }
-
-  if (targetProjectId) {
-    await addPersonalLink({ sourceId: node.id, targetId: targetProjectId, relationshipType: 'MENTIONS' });
-  }
-
-  if (newVaultPath) {
-    const updated = await getPersonalState();
-    const fresh = updated.graph.nodes.find((n) => n.id === node.id);
-    if (fresh) {
-      await capturePersonalItem({
-        file: {
-          name: fresh.title,
-          lastModified: new Date().toISOString(),
-          textContent: typeof fresh.properties.content === 'string' ? fresh.properties.content : undefined,
-        },
-        projectId: targetProjectId,
-      });
+    const desiredDir = resolve(AMBIENT_VAULT_ROOT, resolvedFolder);
+    const alreadyInTargetDir = resolve(resolvedCurrent, '..') === desiredDir;
+    if (!alreadyInTargetDir) {
+      const nextPath = resolveInsideVault(resolvedFolder, basename(resolvedCurrent));
+      await mkdir(resolve(nextPath, '..'), { recursive: true });
+      await rename(resolvedCurrent, nextPath);
+      newVaultPath = nextPath;
+      const relVault = relative(AMBIENT_VAULT_ROOT, nextPath);
+      await attachVaultPathToNode(node, nextPath, relVault);
+    } else {
+      newVaultPath = resolvedCurrent;
     }
   }
 
+  if (targetProjectId) {
+    await addPersonalLink({
+      sourceId: node.id,
+      targetId: targetProjectId,
+      relationshipType: 'MENTIONS',
+    });
+  }
+
   const finalState = await getPersonalState();
-  return { ...finalState, newVaultPath };
+  const destLabel = targetProj ? targetProj.title : resolvedFolder;
+  const summary = newVaultPath
+    ? `Moved "${node.title}" to ~/AmbientVault/${relative(AMBIENT_VAULT_ROOT, newVaultPath)} & linked to ${destLabel}.`
+    : `Fed "${node.title}" to ${destLabel}.`;
+  return { ...finalState, newVaultPath, summary };
+}
+
+export async function openVaultFile(vaultPath: string): Promise<void> {
+  if (process.platform !== 'darwin') {
+    throw new PersonalInputError('Open File is only supported on macOS.');
+  }
+  const resolved = resolve(vaultPath);
+  if (!resolved.startsWith(AMBIENT_VAULT_ROOT + sep)) {
+    throw new PersonalInputError('Can only open files inside ~/AmbientVault.');
+  }
+  if (!existsSync(resolved)) {
+    throw new PersonalInputError('File no longer exists at ' + resolved);
+  }
+  await new Promise<void>((res, rej) => {
+    execFile('open', [resolved], (err) => (err ? rej(err) : res()));
+  });
 }
 
 export async function revealVaultFile(vaultPath: string): Promise<void> {

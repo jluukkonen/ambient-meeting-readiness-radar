@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ambient Orb</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+
+      #stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: flex-end;
+        padding: 14px;
+        gap: 10px;
+      }
+
+      /* Frosted Apple macOS Popover */
+      .glass-card {
+        width: 332px;
+        border-radius: 22px;
+        background: rgba(252, 254, 253, 0.90);
+        backdrop-filter: blur(28px) saturate(160%);
+        -webkit-backdrop-filter: blur(28px) saturate(160%);
+        border: 1px solid rgba(255, 255, 255, 0.85);
+        box-shadow:
+          0 1px 0 rgba(255, 255, 255, 0.9) inset,
+          0 20px 44px -12px rgba(15, 42, 37, 0.34),
+          0 2px 8px rgba(15, 42, 37, 0.12);
+        color: #15201D;
+        padding: 14px;
+        animation: cardIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      @keyframes cardIn {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .card-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .card-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: #15201D;
+        line-height: 1.3;
+      }
+
+      .card-sub {
+        margin-top: 2px;
+        font-size: 11.5px;
+        color: #546862;
+        line-height: 1.4;
+      }
+
+      .badge {
+        display: inline-block;
+        margin-top: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(31, 110, 92, 0.11);
+        color: #165446;
+        font-size: 10.5px;
+        font-weight: 500;
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .excerpt {
+        margin-top: 6px;
+        padding: 6px 9px;
+        border-radius: 10px;
+        background: rgba(21, 32, 29, 0.045);
+        font-size: 10.5px;
+        color: #5B6E68;
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .icon-btn {
+        border: none;
+        background: transparent;
+        color: #6B7E78;
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 14px;
+      }
+
+      .icon-btn:hover {
+        background: rgba(21, 32, 29, 0.07);
+        color: #15201D;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin-bottom: 8px;
+      }
+
+      .field label {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #5B6E68;
+      }
+
+      .field input,
+      .field select {
+        width: 100%;
+        border-radius: 10px;
+        border: 1px solid rgba(21, 32, 29, 0.13);
+        background: rgba(255, 255, 255, 0.92);
+        padding: 6px 9px;
+        font-size: 12px;
+        color: #15201D;
+        outline: none;
+        font-family: inherit;
+      }
+
+      .field input:focus,
+      .field select:focus {
+        border-color: #1F6E5C;
+      }
+
+      .mono-input {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+        font-size: 11px !important;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .btn {
+        border: none;
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 140ms ease, opacity 140ms ease;
+      }
+
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+
+      .btn-primary {
+        background: #1F6E5C;
+        color: #ffffff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: #18594A;
+      }
+
+      .btn-ghost {
+        background: rgba(21, 32, 29, 0.06);
+        color: #2B3C37;
+      }
+
+      .btn-ghost:hover:not(:disabled) {
+        background: rgba(21, 32, 29, 0.11);
+      }
+
+      /* Quick Ask Bar */
+      .ask-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .ask-row input {
+        flex: 1;
+        border-radius: 999px;
+        border: 1px solid rgba(21, 32, 29, 0.12);
+        background: rgba(255, 255, 255, 0.92);
+        padding: 7px 12px;
+        font-size: 12px;
+        color: #15201D;
+        outline: none;
+      }
+
+      .ask-row input:focus {
+        border-color: #1F6E5C;
+      }
+
+      .reply-box {
+        margin-top: 9px;
+        padding: 9px 11px;
+        border-radius: 14px;
+        background: rgba(21, 32, 29, 0.045);
+        font-size: 12px;
+        line-height: 1.45;
+        color: #15201D;
+        max-height: 145px;
+        overflow-y: auto;
+        user-select: text;
+      }
+
+      .action-pill {
+        margin-top: 6px;
+        padding: 4px 8px;
+        border-radius: 9px;
+        background: rgba(31, 110, 92, 0.12);
+        color: #144A3E;
+        font-size: 11px;
+        font-weight: 500;
+      }
+
+      .whisper {
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(20, 53, 46, 0.88);
+        color: #ECFDF5;
+        font-size: 11.5px;
+        font-weight: 500;
+        backdrop-filter: blur(12px);
+        box-shadow: 0 8px 20px rgba(10, 32, 27, 0.25);
+        max-width: 310px;
+        text-align: center;
+      }
+
+      /* Translucent Apple Liquid-Glass Water-Drop Orb */
+      #orb-wrap {
+        position: relative;
+        width: 68px;
+        height: 68px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #orb-ring {
+        position: absolute;
+        inset: -5px;
+        border-radius: 50%;
+        pointer-events: none;
+        opacity: 0;
+        border: 2px solid rgba(56, 168, 141, 0.65);
+      }
+
+      #orb-wrap.drag-ready #orb-ring,
+      #orb-wrap.thinking #orb-ring {
+        animation: ringPulse 1.3s ease-out infinite;
+      }
+
+      #orb-wrap.done #orb-ring {
+        border-color: rgba(52, 211, 153, 0.9);
+        animation: ringPulse 0.9s ease-out 1;
+      }
+
+      @keyframes ringPulse {
+        0% {
+          transform: scale(0.92);
+          opacity: 0.9;
+        }
+        100% {
+          transform: scale(1.48);
+          opacity: 0;
+        }
+      }
+
+      #orb {
+        position: relative;
+        width: 62px;
+        height: 62px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(255, 255, 255, 0.72);
+        cursor: grab;
+        overflow: hidden;
+        background: radial-gradient(
+          circle at 30% 26%,
+          #FFFFFF 0%,
+          #D6F1E9 28%,
+          #6AB2A1 64%,
+          #25645A 100%
+        );
+        box-shadow:
+          0 10px 26px rgba(18, 56, 49, 0.36),
+          inset 0 -6px 12px rgba(14, 48, 42, 0.34),
+          inset 0 1px 2px rgba(255, 255, 255, 0.9);
+        animation: breathe 3.6s ease-in-out infinite;
+        transition: transform 180ms ease, box-shadow 180ms ease;
+      }
+
+      #orb:active {
+        cursor: grabbing;
+      }
+
+      #orb-wrap.drag-ready #orb {
+        transform: scale(1.12);
+        box-shadow:
+          0 0 28px 6px rgba(56, 168, 141, 0.55),
+          inset 0 -6px 12px rgba(14, 48, 42, 0.3);
+      }
+
+      #orb-wrap.thinking #orb {
+        animation: wobble 1.3s ease-in-out infinite;
+      }
+
+      #orb-wrap.done #orb {
+        background: radial-gradient(
+          circle at 30% 26%,
+          #F6FFF9 0%,
+          #A8E6CC 32%,
+          #2B8A72 70%,
+          #164C40 100%
+        );
+      }
+
+      /* Meniscus specular highlight */
+      #orb::before {
+        content: '';
+        position: absolute;
+        left: 11px;
+        top: 8px;
+        width: 24px;
+        height: 15px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.86);
+        filter: blur(0.6px);
+        transform: rotate(-22deg);
+      }
+
+      /* Subtle internal caustic glow */
+      #orb::after {
+        content: '';
+        position: absolute;
+        right: 11px;
+        bottom: 9px;
+        width: 16px;
+        height: 9px;
+        border-radius: 50%;
+        background: rgba(209, 250, 229, 0.55);
+        filter: blur(1.5px);
+      }
+
+      #status-dot {
+        position: absolute;
+        right: 4px;
+        bottom: 4px;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.92);
+        background: #94A3B8;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+        pointer-events: none;
+      }
+
+      #status-dot.online {
+        background: #10B981;
+      }
+
+      #status-dot.offline {
+        background: #F59E0B;
+      }
+
+      @keyframes breathe {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.045);
+        }
+      }
+
+      @keyframes wobble {
+        0%,
+        100% {
+          transform: scale(1.02) rotate(0deg);
+        }
+        33% {
+          transform: scale(1.09) rotate(4deg);
+        }
+        66% {
+          transform: scale(0.98) rotate(-4deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <!-- Whisper feedback pill -->
+      <div id="whisper" class="whisper hidden" data-interactive="true"></div>
+
+      <!-- File-It Frosted Confirmation Card -->
+      <form id="triage-card" class="glass-card hidden" data-interactive="true">
+        <div class="card-header">
+          <div style="min-width: 0">
+            <div class="card-title">File into Ambient</div>
+            <div id="triage-file-badge" class="badge"></div>
+            <div id="triage-reason" class="card-sub"></div>
+            <div id="triage-excerpt" class="excerpt hidden"></div>
+          </div>
+          <button type="button" id="triage-close" class="icon-btn" title="Cancel">✕</button>
+        </div>
+
+        <div class="field">
+          <label for="triage-title">Title</label>
+          <input id="triage-title" type="text" required />
+        </div>
+
+        <div class="field">
+          <label for="triage-project">Project (Koi)</label>
+          <select id="triage-project"></select>
+        </div>
+
+        <div class="field">
+          <label for="triage-folder">Vault Folder (~/AmbientVault/)</label>
+          <input id="triage-folder" class="mono-input" type="text" />
+        </div>
+
+        <div class="actions">
+          <button type="button" id="triage-open-app" class="btn btn-ghost">Open App</button>
+          <div style="display: flex; gap: 6px">
+            <button type="button" id="triage-cancel" class="btn btn-ghost">Cancel</button>
+            <button type="submit" id="triage-submit" class="btn btn-primary">File It</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Quick Ask / Thought Frosted Popover -->
+      <div id="ask-card" class="glass-card hidden" data-interactive="true">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Ambient Orb</div>
+            <div id="ask-status" class="card-sub">Drop any file onto the orb, or ask below.</div>
+          </div>
+          <button type="button" id="ask-close" class="icon-btn" title="Close">✕</button>
+        </div>
+
+        <form id="ask-form" class="ask-row">
+          <input id="ask-input" type="text" placeholder="Ask or jot a thought…" autocomplete="off" />
+          <button type="submit" id="ask-send" class="btn btn-primary">Go</button>
+        </form>
+
+        <div id="ask-reply" class="reply-box hidden"></div>
+
+        <div class="actions">
+          <button type="button" id="ask-open-app" class="btn btn-ghost">Open Pond</button>
+          <button type="button" id="ask-quit" class="btn btn-ghost">Quit Orb</button>
+        </div>
+      </div>
+
+      <!-- Floating Translucent Water-Drop Orb -->
+      <div id="orb-wrap" data-interactive="true" title="Drop a file to organize · Click to ask · Drag to move">
+        <div id="orb-ring"></div>
+        <div id="orb"></div>
+        <div id="status-dot"></div>
+      </div>
+    </div>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

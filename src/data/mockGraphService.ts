@@ -1500,6 +1500,38 @@ export async function revealPersonalVaultFile(vaultPath: string): Promise<void> 
   }
 }
 
+export async function openPersonalVaultFile(vaultPath: string): Promise<void> {
+  const response = await fetch('/api/personal/open-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vaultPath }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not open file.');
+  }
+}
+
+export async function movePersonalItemToProject(input: {
+  nodeId: string;
+  targetProjectId?: string;
+  targetFolder?: string;
+}): Promise<PersonalStateResponse & { newVaultPath?: string; summary: string }> {
+  const response = await fetch('/api/personal/move-item', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? 'Could not move item to project.');
+  }
+  return (await response.json()) as PersonalStateResponse & {
+    newVaultPath?: string;
+    summary: string;
+  };
+}
+
 export async function checkRelateHealth(): Promise<boolean> {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
   try {

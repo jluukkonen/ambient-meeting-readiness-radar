@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Code2,
   Cpu,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
@@ -110,6 +111,8 @@ interface ApplePersonalShellProps {
   onSendQuestion: (question: string) => Promise<void>;
   onClearChatHistory: () => void;
   onRevealVaultFile: (vaultPath: string) => Promise<void>;
+  onOpenVaultFile?: (vaultPath: string) => Promise<void>;
+  onMoveItemToProject?: (nodeId: string, targetProjectId: string) => Promise<void>;
   onSyncCalendar: () => Promise<void>;
   onSyncMail: () => Promise<void>;
   onScanFolder: (folderPath: string, projectId?: string) => Promise<void>;
@@ -313,6 +316,8 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
   onSendQuestion,
   onClearChatHistory,
   onRevealVaultFile,
+  onOpenVaultFile,
+  onMoveItemToProject,
   onSyncCalendar,
   onSyncMail,
   onScanFolder,
@@ -904,6 +909,28 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
     setIsWindowDragging(false);
     setDragHoverProjectId(null);
     onSetDropReady(false);
+
+    // 1. Existing Inbox/Week item dragged onto a sidebar project -> feed to that project's koi!
+    const draggedNodeId = e.dataTransfer.getData('application/x-ambient-node-id');
+    if (draggedNodeId && onMoveItemToProject) {
+      if (feedClearTimerRef.current) window.clearTimeout(feedClearTimerRef.current);
+      const nx = Math.min(0.32, Math.max(0.2, (e.clientX + 70) / (window.innerWidth || 1)));
+      const ny = Math.max(0.2, Math.min(0.75, e.clientY / (window.innerHeight || 1)));
+      setFeedState({
+        id: Date.now() + Math.random(),
+        x: nx,
+        y: ny,
+        status: 'eating',
+        targetProjectId: projectId,
+        pelletCount: 3,
+      });
+      onTriggerRipple(nx, ny, 'drop', true);
+      void onMoveItemToProject(draggedNodeId, projectId);
+      feedClearTimerRef.current = window.setTimeout(() => setFeedState(null), 1700);
+      return;
+    }
+
+    // 2. External OS file(s) dropped directly onto a sidebar project
     const droppedFiles = Array.from(e.dataTransfer.files ?? []);
     if (droppedFiles.length > 0) {
       const nx = e.clientX / (window.innerWidth || 1);
@@ -1595,7 +1622,14 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
     return (
       <div
         key={item.id}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData('application/x-ambient-node-id', item.id);
+          e.dataTransfer.effectAllowed = 'move';
+        }}
+        onDragEnd={() => setDragHoverProjectId(null)}
         onClick={() => openInspector(item)}
+        title="Click to inspect · Drag onto a sidebar project to feed to its koi"
         className={`group flex items-start justify-between gap-3 rounded-2xl px-3.5 py-3 transition-all cursor-pointer ${
           isSelected
             ? 'bg-[#1F6E5C]/[0.09] ring-1 ring-[#1F6E5C]/25'
@@ -1639,15 +1673,30 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                 onClick={(e) => e.stopPropagation()}
               >
                 {vaultPath && (
-                  <button
-                    type="button"
-                    onClick={() => void onRevealVaultFile(vaultPath)}
-                    title={`Reveal in Finder: ${vaultPath}`}
-                    className="inline-flex max-w-[260px] items-center gap-1 rounded-full bg-[#1F6E5C]/[0.1] px-2 py-0.5 text-[11px] font-medium text-[#165446] hover:bg-[#1F6E5C]/[0.18] transition-colors cursor-pointer"
-                  >
-                    <FolderOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{vaultRel}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void (onOpenVaultFile
+                          ? onOpenVaultFile(vaultPath)
+                          : onRevealVaultFile(vaultPath))
+                      }
+                      title={`Open file: ${vaultPath}`}
+                      className="inline-flex max-w-[240px] items-center gap-1 rounded-full bg-[#1F6E5C]/[0.1] px-2 py-0.5 text-[11px] font-medium text-[#165446] hover:bg-[#1F6E5C]/[0.18] transition-colors cursor-pointer"
+                    >
+                      <ExternalLink className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{vaultRel}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onRevealVaultFile(vaultPath)}
+                      title="Reveal in Finder"
+                      aria-label={`Reveal ${vaultRel} in Finder`}
+                      className="inline-flex items-center gap-0.5 rounded-full bg-[#15201D]/[0.05] px-1.5 py-0.5 text-[10.5px] text-[#5B6E68] hover:bg-[#15201D]/[0.1] hover:text-[#15201D] transition-colors cursor-pointer"
+                    >
+                      <FolderOpen className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                    </button>
+                  </>
                 )}
                 {neighbors.slice(0, 3).map((n) => (
                   <button
@@ -3605,18 +3654,34 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                               )}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void onRevealVaultFile(
-                                String(inspectingNode.properties.vaultPath)
-                              )
-                            }
-                            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-[#165446] shadow-xs hover:bg-emerald-50 cursor-pointer"
-                          >
-                            <FolderOpen className="h-3 w-3" />
-                            <span>Finder</span>
-                          </button>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {onOpenVaultFile && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void onOpenVaultFile(
+                                    String(inspectingNode.properties.vaultPath)
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-full bg-[#1F6E5C] px-2.5 py-1 text-[11px] font-medium text-white shadow-xs hover:bg-[#18594A] cursor-pointer"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                <span>Open</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void onRevealVaultFile(
+                                  String(inspectingNode.properties.vaultPath)
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-[#165446] shadow-xs hover:bg-emerald-50 cursor-pointer"
+                            >
+                              <FolderOpen className="h-3 w-3" />
+                              <span>Finder</span>
+                            </button>
+                          </div>
                         </div>
                       )}
 

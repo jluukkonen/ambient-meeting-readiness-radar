@@ -14,7 +14,9 @@
     "relate:serve": "relate serve --database ./data/ambient.rl --bolt 7687 --http 7474 --mcp 7475",
     "test": "node --import tsx --test src/data/mockGraphService.test.ts",
     "test:smoke": "tsx scripts/verifyRelateApp.ts",
-    "check:guardrails": "tsx scripts/checkVisualGuardrails.ts"
+    "check:guardrails": "tsx scripts/checkVisualGuardrails.ts",
+    "desktop:install": "npm --prefix desktop install",
+    "desktop": "npm --prefix desktop start"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
