@@ -394,9 +394,10 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
   return (
     <section
       aria-labelledby="context-graph-heading"
+      data-no-ripple={isPond || undefined}
       className={
         isPond
-          ? 'relative flex h-full flex-col overflow-hidden rounded-[22px] border border-white/45 bg-transparent'
+          ? 'relative flex h-full flex-col overflow-hidden rounded-[22px]'
           : 'relative flex h-full flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white ambient-card-shadow'
       }
     >
@@ -404,7 +405,7 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
       <div
         className={
           isPond
-            ? 'flex flex-wrap items-center justify-between gap-2 border-b border-white/40 bg-white/74 backdrop-blur-2xl px-4 py-2.5 shrink-0'
+            ? 'apple-glass-bar mx-3 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 shrink-0'
             : 'flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] bg-white px-4 py-2.5 shrink-0'
         }
       >
@@ -600,6 +601,52 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                 floodOpacity="0.12"
               />
             </filter>
+            {isPond && (
+              <>
+                <linearGradient id="ambient-pond-node" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="#FCFFFE" />
+                  <stop offset="0.55" stopColor="#EEF8F3" />
+                  <stop offset="1" stopColor="#DCEEE7" />
+                </linearGradient>
+                <filter
+                  id="ambient-pond-node-shadow"
+                  x="-30%"
+                  y="-40%"
+                  width="160%"
+                  height="200%"
+                >
+                  <feDropShadow
+                    dx="0"
+                    dy="8"
+                    stdDeviation="8"
+                    floodColor="#04201B"
+                    floodOpacity="0.3"
+                  />
+                </filter>
+                <filter
+                  id="ambient-pond-node-shadow-active"
+                  x="-40%"
+                  y="-60%"
+                  width="180%"
+                  height="240%"
+                >
+                  <feDropShadow
+                    dx="0"
+                    dy="2"
+                    stdDeviation="3"
+                    floodColor="#D6FFF0"
+                    floodOpacity="0.55"
+                  />
+                  <feDropShadow
+                    dx="0"
+                    dy="12"
+                    stdDeviation="12"
+                    floodColor="#04201B"
+                    floodOpacity="0.42"
+                  />
+                </filter>
+              </>
+            )}
             <marker
               id="arrow-active"
               viewBox="0 0 10 10"
@@ -620,7 +667,7 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#C2410C" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill={isPond ? '#FB923C' : '#C2410C'} />
             </marker>
             <marker
               id="arrow-muted"
@@ -825,11 +872,13 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                     Boolean(activeNudge) &&
                     (rel.type === 'NEEDS_REVIEW' || rel.type === 'BLOCKS');
                   const strokeColor = isRiskEdge
-                    ? '#C2410C'
+                    ? isPond
+                      ? '#FB923C'
+                      : '#C2410C'
                     : isPond
                       ? active
                         ? '#FFFFFF'
-                        : 'rgba(238, 250, 245, 0.72)'
+                        : 'rgba(246, 255, 251, 0.88)'
                       : active
                         ? '#141518'
                         : '#A8A49B';
@@ -838,7 +887,7 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                     : active
                       ? 1
                       : isPond
-                        ? 0.64
+                        ? 0.8
                         : 0.36;
                   const pill = labelRects[idx];
 
@@ -859,6 +908,40 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                         strokeWidth={14}
                         className="cursor-pointer"
                       />
+
+                      {/* A shaded trough under the thread keeps it readable over bright caustics */}
+                      {isPond && (
+                        <path
+                          d={pathD}
+                          fill="none"
+                          stroke={
+                            isRiskEdge
+                              ? 'rgba(124, 45, 18, 0.2)'
+                              : 'rgba(6, 40, 34, 0.14)'
+                          }
+                          strokeWidth={active ? 9 : 7}
+                          strokeLinecap="round"
+                          className="pointer-events-none"
+                        />
+                      )}
+
+                      {/* Light scattered into the water under the thread */}
+                      {isPond && (
+                        <path
+                          d={pathD}
+                          fill="none"
+                          stroke={
+                            isRiskEdge
+                              ? 'rgba(251, 146, 60, 0.22)'
+                              : active
+                                ? 'rgba(214, 255, 240, 0.3)'
+                                : 'rgba(190, 250, 232, 0.14)'
+                          }
+                          strokeWidth={active ? 7 : 5}
+                          strokeLinecap="round"
+                          className="pointer-events-none"
+                        />
+                      )}
 
                       {/* Base edge stroke */}
                       <path
@@ -902,7 +985,9 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                             width={pill.pillW}
                             height={pill.pillH}
                             rx={9}
-                            fill={isRiskEdge ? '#C2410C' : '#141518'}
+                            fill={isRiskEdge ? '#C2410C' : isPond ? '#0B2F29' : '#141518'}
+                            stroke={isPond ? 'rgba(214, 255, 240, 0.42)' : 'none'}
+                            strokeWidth={1}
                           />
                           <text
                             x={pill.lx}
@@ -981,9 +1066,24 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                     height={NODE_HALF_H * 2 + 8}
                     rx={14}
                     fill="none"
-                    stroke="#141518"
+                    stroke={isPond ? '#FFFFFF' : '#141518'}
                     strokeWidth={2}
                     strokeOpacity={0.85}
+                  />
+                )}
+
+                {/* The selected node keeps sending rings across the water */}
+                {isPond && isSelected && (
+                  <rect
+                    x={-NODE_HALF_W - 4}
+                    y={-NODE_HALF_H - 4}
+                    width={NODE_HALF_W * 2 + 8}
+                    height={NODE_HALF_H * 2 + 8}
+                    rx={14}
+                    fill="none"
+                    stroke="#D6FFF0"
+                    strokeWidth={1.2}
+                    className="ambient-pond-ripple pointer-events-none"
                   />
                 )}
 
@@ -993,22 +1093,43 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                   y={-NODE_HALF_H}
                   width={NODE_HALF_W * 2}
                   height={NODE_HALF_H * 2}
-                  rx={11}
-                  fill="#FFFFFF"
+                  rx={isPond ? 14 : 11}
+                  fill={isPond ? 'url(#ambient-pond-node)' : '#FFFFFF'}
                   stroke={
                     isSelected
                       ? style.stroke
                       : isHighlighted
                         ? style.stroke
-                        : 'rgba(20, 22, 26, 0.14)'
+                        : isPond
+                          ? 'rgba(8, 46, 39, 0.3)'
+                          : 'rgba(20, 22, 26, 0.14)'
                   }
                   strokeWidth={isSelected ? 1.8 : isHighlighted ? 1.5 : 1}
                   filter={
                     isSelected || isHighlighted
-                      ? 'url(#ambient-node-shadow-active)'
-                      : 'url(#ambient-node-shadow)'
+                      ? isPond
+                        ? 'url(#ambient-pond-node-shadow-active)'
+                        : 'url(#ambient-node-shadow-active)'
+                      : isPond
+                        ? 'url(#ambient-pond-node-shadow)'
+                        : 'url(#ambient-node-shadow)'
                   }
                 />
+
+                {/* Light catching the top edge of the glass */}
+                {isPond && (
+                  <line
+                    x1={-NODE_HALF_W + 14}
+                    y1={-NODE_HALF_H + 1}
+                    x2={NODE_HALF_W - 14}
+                    y2={-NODE_HALF_H + 1}
+                    stroke="#FFFFFF"
+                    strokeWidth={1}
+                    strokeOpacity={0.95}
+                    strokeLinecap="round"
+                    className="pointer-events-none"
+                  />
+                )}
 
                 {/* Left Hardware Accent Pin */}
                 <rect
@@ -1079,7 +1200,7 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
         </svg>
 
         {/* Bottom-left subtle canvas legend / hint */}
-        <div className="pointer-events-none absolute bottom-3 left-3 hidden sm:flex items-center gap-2 rounded-full border border-black/[0.06] bg-white/80 px-3 py-1 font-mono text-[10px] text-[#767982] backdrop-blur-sm">
+        <div className={`pointer-events-none absolute bottom-3 left-3 hidden sm:flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10px] ${isPond ? 'apple-glass-bar text-[#3F544E]' : 'border border-black/[0.06] bg-white/80 text-[#767982] backdrop-blur-sm'}`}>
           <span>Click node to inspect</span>
           <span aria-hidden="true">·</span>
           <span>Drag to arrange</span>
@@ -1098,7 +1219,7 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                   exit={{ opacity: 0, y: 4, scale: 0.96 }}
                   transition={{ type: 'spring', stiffness: 460, damping: 32 }}
                   onClick={() => onInspectorOpenChange(true)}
-                  className="inline-flex items-center gap-2 rounded-full border border-black/[0.1] bg-white/95 px-3.5 py-2 text-xs font-medium text-[#141518] backdrop-blur-md ambient-popover-shadow hover:border-black/25 transition-colors cursor-pointer"
+                  className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${isPond ? 'apple-glass-bar text-[#15201D]' : 'border border-black/[0.1] bg-white/95 text-[#141518] backdrop-blur-md ambient-popover-shadow hover:border-black/25'}`}
                 >
                   <span
                     className="h-2 w-2 rounded-full shrink-0"
@@ -1121,7 +1242,7 @@ export const ContextGraphPanel: React.FC<ContextGraphPanelProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 10, scale: 0.96 }}
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="w-[348px] max-w-[calc(100vw-40px)] max-h-[380px] flex flex-col overflow-hidden rounded-2xl border border-black/[0.1] bg-white/[0.97] backdrop-blur-md ambient-popover-shadow"
+                  className={`w-[348px] max-w-[calc(100vw-40px)] max-h-[380px] flex flex-col overflow-hidden rounded-2xl ${isPond ? 'apple-glass-popover' : 'border border-black/[0.1] bg-white/[0.97] backdrop-blur-md ambient-popover-shadow'}`}
                 >
                   {/* Card Header */}
                   <div className="flex items-start justify-between gap-2 border-b border-black/[0.07] px-4 py-3 shrink-0">
