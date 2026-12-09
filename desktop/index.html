@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Ambient Orb</title>
     <style>
+      :root {
+        --ink: #15201d;
+        --ink-soft: #4b5f59;
+        --ink-faint: #6b7e78;
+        --celadon: #1f6e5c;
+        --celadon-deep: #164c40;
+        --hairline: rgba(21, 32, 29, 0.1);
+        --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+        --ease-spring: cubic-bezier(0.34, 1.46, 0.64, 1);
+      }
+
       * {
         box-sizing: border-box;
         margin: 0;
@@ -34,27 +45,50 @@
         gap: 10px;
       }
 
-      /* Frosted Apple macOS Popover */
+      /* ================================================================
+         Frosted Apple macOS Popover (matches the Ambient Pond surfaces)
+         ================================================================ */
       .glass-card {
+        position: relative;
+        isolation: isolate;
         width: 332px;
-        border-radius: 22px;
-        background: rgba(252, 254, 253, 0.90);
-        backdrop-filter: blur(28px) saturate(160%);
-        -webkit-backdrop-filter: blur(28px) saturate(160%);
-        border: 1px solid rgba(255, 255, 255, 0.85);
+        border-radius: 24px;
+        padding: 15px 15px 14px;
+        color: var(--ink);
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.82) 0%,
+          rgba(250, 253, 251, 0.72) 46%,
+          rgba(236, 246, 242, 0.68) 100%
+        );
+        backdrop-filter: blur(30px) saturate(180%);
+        -webkit-backdrop-filter: blur(30px) saturate(180%);
+        border: 1px solid rgba(255, 255, 255, 0.68);
         box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.9) inset,
-          0 20px 44px -12px rgba(15, 42, 37, 0.34),
-          0 2px 8px rgba(15, 42, 37, 0.12);
-        color: #15201D;
-        padding: 14px;
-        animation: cardIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+          inset 0 1px 0 rgba(255, 255, 255, 0.94),
+          inset 0 0 0 0.5px rgba(21, 32, 29, 0.06),
+          0 28px 62px -20px rgba(12, 40, 35, 0.44),
+          0 10px 22px -10px rgba(12, 40, 35, 0.2),
+          0 1px 2px rgba(12, 40, 35, 0.08);
+        overflow: hidden;
+        animation: cardIn 260ms var(--ease-out);
+      }
+
+      /* Soft top sheen sitting behind the content */
+      .glass-card::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 0 0 auto 0;
+        height: 52%;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0));
+        pointer-events: none;
       }
 
       @keyframes cardIn {
         from {
           opacity: 0;
-          transform: translateY(10px) scale(0.97);
+          transform: translateY(12px) scale(0.965);
         }
         to {
           opacity: 1;
@@ -67,36 +101,69 @@
       }
 
       .card-header {
+        position: relative;
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
-        gap: 8px;
-        margin-bottom: 10px;
+        gap: 10px;
+        margin-bottom: 12px;
+        padding-bottom: 11px;
+      }
+
+      /* Hairline divider that fades at both ends */
+      .card-header::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          rgba(21, 32, 29, 0) 0%,
+          rgba(21, 32, 29, 0.1) 16%,
+          rgba(21, 32, 29, 0.1) 84%,
+          rgba(21, 32, 29, 0) 100%
+        );
+        pointer-events: none;
       }
 
       .card-title {
-        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 13.5px;
         font-weight: 600;
-        color: #15201D;
-        line-height: 1.3;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+        line-height: 1.25;
+      }
+
+      .title-glyph {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        display: block;
       }
 
       .card-sub {
-        margin-top: 2px;
+        margin-top: 3px;
         font-size: 11.5px;
-        color: #546862;
-        line-height: 1.4;
+        color: var(--ink-soft);
+        line-height: 1.45;
       }
 
       .badge {
         display: inline-block;
-        margin-top: 4px;
-        padding: 2px 8px;
+        margin-top: 6px;
+        padding: 3px 9px;
         border-radius: 999px;
-        background: rgba(31, 110, 92, 0.11);
-        color: #165446;
+        background: rgba(31, 110, 92, 0.1);
+        box-shadow: inset 0 0 0 0.5px rgba(31, 110, 92, 0.2);
+        color: #14513f;
         font-size: 10.5px;
-        font-weight: 500;
+        font-weight: 560;
+        letter-spacing: 0.004em;
         max-width: 220px;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -104,13 +171,14 @@
       }
 
       .excerpt {
-        margin-top: 6px;
-        padding: 6px 9px;
-        border-radius: 10px;
-        background: rgba(21, 32, 29, 0.045);
+        margin-top: 7px;
+        padding: 7px 10px;
+        border-radius: 12px;
+        background: rgba(21, 32, 29, 0.04);
+        box-shadow: inset 0 0 0 0.5px rgba(21, 32, 29, 0.06);
         font-size: 10.5px;
-        color: #5B6E68;
-        line-height: 1.4;
+        color: #546862;
+        line-height: 1.45;
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
@@ -118,53 +186,68 @@
       }
 
       .icon-btn {
+        flex: none;
         border: none;
-        background: transparent;
-        color: #6B7E78;
-        width: 24px;
-        height: 24px;
+        background: rgba(21, 32, 29, 0.045);
+        box-shadow: inset 0 0 0 0.5px rgba(21, 32, 29, 0.09);
+        color: var(--ink-faint);
+        width: 26px;
+        height: 26px;
         border-radius: 999px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        font-size: 14px;
+        font-size: 12px;
+        line-height: 1;
+        transition: background 160ms ease, color 160ms ease, transform 160ms var(--ease-out);
       }
 
       .icon-btn:hover {
-        background: rgba(21, 32, 29, 0.07);
-        color: #15201D;
+        background: rgba(21, 32, 29, 0.1);
+        color: var(--ink);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.92);
       }
 
       .field {
         display: flex;
         flex-direction: column;
-        gap: 3px;
-        margin-bottom: 8px;
+        gap: 4px;
+        margin-bottom: 9px;
       }
 
       .field label {
         font-size: 10.5px;
         font-weight: 600;
-        color: #5B6E68;
+        letter-spacing: 0.01em;
+        color: #546862;
       }
 
       .field input,
       .field select {
         width: 100%;
-        border-radius: 10px;
-        border: 1px solid rgba(21, 32, 29, 0.13);
-        background: rgba(255, 255, 255, 0.92);
-        padding: 6px 9px;
+        border-radius: 11px;
+        border: 1px solid rgba(21, 32, 29, 0.11);
+        background: rgba(255, 255, 255, 0.78);
+        box-shadow: inset 0 1px 1.5px rgba(21, 32, 29, 0.05);
+        padding: 7px 10px;
         font-size: 12px;
-        color: #15201D;
+        color: var(--ink);
         outline: none;
         font-family: inherit;
+        transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
       }
 
       .field input:focus,
       .field select:focus {
-        border-color: #1F6E5C;
+        border-color: rgba(31, 110, 92, 0.55);
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow:
+          0 0 0 3px rgba(31, 110, 92, 0.13),
+          inset 0 1px 1.5px rgba(21, 32, 29, 0.03);
       }
 
       .mono-input {
@@ -177,17 +260,26 @@
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-        margin-top: 10px;
+        margin-top: 12px;
       }
 
       .btn {
         border: none;
         border-radius: 999px;
-        padding: 6px 12px;
+        padding: 7px 14px;
         font-size: 12px;
-        font-weight: 500;
+        font-weight: 560;
+        letter-spacing: -0.004em;
         cursor: pointer;
-        transition: background 140ms ease, opacity 140ms ease;
+        transition:
+          background 160ms ease,
+          box-shadow 160ms ease,
+          transform 140ms var(--ease-out),
+          opacity 140ms ease;
+      }
+
+      .btn:active:not(:disabled) {
+        transform: scale(0.965);
       }
 
       .btn:disabled {
@@ -196,82 +288,136 @@
       }
 
       .btn-primary {
-        background: #1F6E5C;
+        background: linear-gradient(180deg, #2b8370 0%, #1f6e5c 52%, #195d4e 100%);
         color: #ffffff;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.3),
+          0 1px 2px rgba(15, 52, 45, 0.3),
+          0 8px 16px -8px rgba(31, 110, 92, 0.6);
       }
 
       .btn-primary:hover:not(:disabled) {
-        background: #18594A;
+        background: linear-gradient(180deg, #247563 0%, #1a5f50 100%);
       }
 
       .btn-ghost {
-        background: rgba(21, 32, 29, 0.06);
-        color: #2B3C37;
+        background: rgba(255, 255, 255, 0.58);
+        color: #24352f;
+        box-shadow:
+          inset 0 0 0 0.5px rgba(21, 32, 29, 0.11),
+          inset 0 1px 0 rgba(255, 255, 255, 0.85);
       }
 
       .btn-ghost:hover:not(:disabled) {
-        background: rgba(21, 32, 29, 0.11);
+        background: rgba(255, 255, 255, 0.9);
       }
 
       /* Quick Ask Bar */
       .ask-row {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
       }
 
       .ask-row input {
         flex: 1;
+        min-width: 0;
         border-radius: 999px;
-        border: 1px solid rgba(21, 32, 29, 0.12);
-        background: rgba(255, 255, 255, 0.92);
-        padding: 7px 12px;
+        border: 1px solid rgba(21, 32, 29, 0.11);
+        background: rgba(255, 255, 255, 0.8);
+        box-shadow: inset 0 1px 1.5px rgba(21, 32, 29, 0.05);
+        padding: 8px 13px;
         font-size: 12px;
-        color: #15201D;
+        color: var(--ink);
         outline: none;
+        transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+      }
+
+      .ask-row input::placeholder {
+        color: #7d8f89;
       }
 
       .ask-row input:focus {
-        border-color: #1F6E5C;
+        border-color: rgba(31, 110, 92, 0.55);
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow:
+          0 0 0 3px rgba(31, 110, 92, 0.13),
+          inset 0 1px 1.5px rgba(21, 32, 29, 0.03);
       }
 
       .reply-box {
-        margin-top: 9px;
-        padding: 9px 11px;
-        border-radius: 14px;
-        background: rgba(21, 32, 29, 0.045);
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 15px;
+        background: rgba(21, 32, 29, 0.04);
+        box-shadow: inset 0 0 0 0.5px rgba(21, 32, 29, 0.06);
         font-size: 12px;
-        line-height: 1.45;
-        color: #15201D;
+        line-height: 1.5;
+        color: var(--ink);
         max-height: 145px;
         overflow-y: auto;
         user-select: text;
       }
 
+      .reply-box::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .reply-box::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .reply-box::-webkit-scrollbar-thumb {
+        background: rgba(21, 32, 29, 0.16);
+        border-radius: 999px;
+      }
+
       .action-pill {
-        margin-top: 6px;
-        padding: 4px 8px;
-        border-radius: 9px;
+        display: inline-block;
+        margin-top: 7px;
+        margin-right: 5px;
+        padding: 4px 9px;
+        border-radius: 999px;
         background: rgba(31, 110, 92, 0.12);
-        color: #144A3E;
+        box-shadow: inset 0 0 0 0.5px rgba(31, 110, 92, 0.18);
+        color: #144a3e;
         font-size: 11px;
-        font-weight: 500;
+        font-weight: 560;
       }
 
       .whisper {
-        padding: 5px 12px;
+        padding: 6px 14px;
         border-radius: 999px;
-        background: rgba(20, 53, 46, 0.88);
-        color: #ECFDF5;
+        background: linear-gradient(180deg, rgba(30, 70, 61, 0.93), rgba(17, 48, 41, 0.93));
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        color: #eafbf4;
         font-size: 11.5px;
         font-weight: 500;
-        backdrop-filter: blur(12px);
-        box-shadow: 0 8px 20px rgba(10, 32, 27, 0.25);
+        letter-spacing: -0.004em;
+        backdrop-filter: blur(14px) saturate(160%);
+        -webkit-backdrop-filter: blur(14px) saturate(160%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.18),
+          0 12px 26px -10px rgba(8, 30, 25, 0.55);
         max-width: 310px;
         text-align: center;
+        animation: whisperIn 240ms var(--ease-out);
       }
 
-      /* Translucent Apple Liquid-Glass Water-Drop Orb */
+      @keyframes whisperIn {
+        from {
+          opacity: 0;
+          transform: translateY(6px) scale(0.96);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      /* ================================================================
+         Translucent Apple Liquid-Glass Water-Drop Orb
+         ================================================================ */
       #orb-wrap {
         position: relative;
         width: 68px;
@@ -279,154 +425,641 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        transition: transform 460ms var(--ease-spring);
       }
 
-      #orb-ring {
+      #orb-wrap.drag-ready {
+        transform: scale(1.085);
+      }
+
+      #orb-wrap.done {
+        transform: scale(1.02);
+      }
+
+      /* Concentric ripples: #orb-ring leads, .orb-ripple--2 / --3 follow */
+      #orb-ring,
+      .orb-ripple {
         position: absolute;
-        inset: -5px;
+        inset: -4px;
         border-radius: 50%;
         pointer-events: none;
         opacity: 0;
-        border: 2px solid rgba(56, 168, 141, 0.65);
+        border: 1.5px solid rgba(74, 190, 160, 0.72);
+        box-shadow: 0 0 14px rgba(56, 168, 141, 0.38);
       }
 
       #orb-wrap.drag-ready #orb-ring,
-      #orb-wrap.thinking #orb-ring {
-        animation: ringPulse 1.3s ease-out infinite;
+      #orb-wrap.drag-ready .orb-ripple,
+      #orb-wrap.thinking #orb-ring,
+      #orb-wrap.thinking .orb-ripple {
+        animation: rippleOut 1.8s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
       }
 
-      #orb-wrap.done #orb-ring {
-        border-color: rgba(52, 211, 153, 0.9);
-        animation: ringPulse 0.9s ease-out 1;
+      #orb-wrap.thinking #orb-ring,
+      #orb-wrap.thinking .orb-ripple {
+        animation-duration: 1.3s;
+        border-color: rgba(126, 218, 192, 0.78);
       }
 
-      @keyframes ringPulse {
+      #orb-wrap.drag-ready .orb-ripple--2,
+      #orb-wrap.thinking .orb-ripple--2 {
+        animation-delay: 0.6s;
+      }
+
+      #orb-wrap.drag-ready .orb-ripple--3,
+      #orb-wrap.thinking .orb-ripple--3 {
+        animation-delay: 1.2s;
+      }
+
+      #orb-wrap.thinking .orb-ripple--2 {
+        animation-delay: 0.43s;
+      }
+
+      #orb-wrap.thinking .orb-ripple--3 {
+        animation-delay: 0.86s;
+      }
+
+      /* One-shot ripple train when the item lands */
+      #orb-wrap.done #orb-ring,
+      #orb-wrap.done .orb-ripple {
+        border-color: rgba(52, 211, 153, 0.95);
+        box-shadow: 0 0 18px rgba(52, 211, 153, 0.5);
+        animation: rippleOut 1.05s var(--ease-out) 1;
+      }
+
+      #orb-wrap.done .orb-ripple--2 {
+        animation-delay: 0.14s;
+      }
+
+      #orb-wrap.done .orb-ripple--3 {
+        animation-delay: 0.28s;
+      }
+
+      @keyframes rippleOut {
         0% {
-          transform: scale(0.92);
-          opacity: 0.9;
+          transform: scale(0.88);
+          opacity: 0.95;
+        }
+        70% {
+          opacity: 0.35;
         }
         100% {
-          transform: scale(1.48);
+          transform: scale(1.52);
           opacity: 0;
         }
       }
 
       #orb {
         position: relative;
+        isolation: isolate;
         width: 62px;
         height: 62px;
         border-radius: 50%;
-        border: 1.5px solid rgba(255, 255, 255, 0.72);
         cursor: grab;
         overflow: hidden;
+        /* Luminous celadon depth: bright meniscus core -> sage body -> deep teal edge */
         background: radial-gradient(
-          circle at 30% 26%,
-          #FFFFFF 0%,
-          #D6F1E9 28%,
-          #6AB2A1 64%,
-          #25645A 100%
+          circle at 33% 25%,
+          rgba(255, 255, 255, 0.98) 0%,
+          rgba(228, 251, 243, 0.95) 11%,
+          rgba(172, 229, 212, 0.9) 26%,
+          rgba(98, 178, 158, 0.94) 50%,
+          rgba(38, 108, 95, 0.97) 76%,
+          rgba(18, 64, 55, 1) 100%
         );
         box-shadow:
-          0 10px 26px rgba(18, 56, 49, 0.36),
-          inset 0 -6px 12px rgba(14, 48, 42, 0.34),
-          inset 0 1px 2px rgba(255, 255, 255, 0.9);
-        animation: breathe 3.6s ease-in-out infinite;
-        transition: transform 180ms ease, box-shadow 180ms ease;
+          0 16px 32px -10px rgba(12, 46, 40, 0.48),
+          0 5px 12px rgba(12, 46, 40, 0.18),
+          0 0 0 0.5px rgba(255, 255, 255, 0.55),
+          inset 0 -8px 14px rgba(10, 44, 38, 0.36),
+          inset 0 2px 3px rgba(255, 255, 255, 0.88);
+        transition:
+          transform 460ms var(--ease-spring),
+          box-shadow 460ms var(--ease-out);
+        animation: orbBreathe 4.6s ease-in-out infinite;
       }
 
       #orb:active {
         cursor: grabbing;
       }
 
-      #orb-wrap.drag-ready #orb {
-        transform: scale(1.12);
+      /* All glass layers are decorative: they must never intercept pointer hit-testing */
+      .orb-layer,
+      .orb-koi-plane,
+      .orb-koi,
+      .koi-svg {
+        pointer-events: none;
+      }
+
+      .orb-layer {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+      }
+
+      /* Drifting light inside the water body */
+      .orb-water {
+        inset: -14%;
+        background:
+          radial-gradient(46% 40% at 26% 74%, rgba(198, 249, 231, 0.58) 0%, rgba(198, 249, 231, 0) 70%),
+          radial-gradient(40% 34% at 74% 33%, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 72%),
+          radial-gradient(62% 50% at 55% 94%, rgba(8, 42, 36, 0.5) 0%, rgba(8, 42, 36, 0) 70%);
+        filter: blur(1.6px);
+        animation: waterDrift 7.5s ease-in-out infinite alternate;
+      }
+
+      @keyframes waterDrift {
+        0% {
+          transform: translate3d(-2%, 1.5%, 0) rotate(0deg) scale(1);
+        }
+        100% {
+          transform: translate3d(2.5%, -2%, 0) rotate(9deg) scale(1.07);
+        }
+      }
+
+      /* Slowly rotating refraction band */
+      .orb-refract {
+        background: conic-gradient(
+          from 0deg at 50% 50%,
+          rgba(255, 255, 255, 0) 0deg,
+          rgba(255, 255, 255, 0.32) 38deg,
+          rgba(255, 255, 255, 0) 86deg,
+          rgba(198, 248, 229, 0.24) 168deg,
+          rgba(255, 255, 255, 0) 232deg,
+          rgba(255, 255, 255, 0.22) 300deg,
+          rgba(255, 255, 255, 0) 360deg
+        );
+        filter: blur(3.5px);
+        mix-blend-mode: screen;
+        opacity: 0.62;
+        animation: refractSpin 16s linear infinite;
+      }
+
+      @keyframes refractSpin {
+        to {
+          rotate: 360deg;
+        }
+      }
+
+      /* ================================================================
+         Tiny swimming koi silhouette (pure inline SVG + CSS)
+         ================================================================ */
+      .orb-koi-plane {
+        position: absolute;
+        inset: 0;
+      }
+
+      .orb-koi {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 22px;
+        height: 11px;
+        offset-path: path('M 31 31 C 31.86 31.85, 32.73 32.74, 33.58 33.55 C 34.43 34.36, 35.28 35.16, 36.1 35.85 C 36.92 36.54, 37.72 37.17, 38.49 37.67 C 39.26 38.17, 40 38.58, 40.7 38.85 C 41.39 39.11, 42.06 39.25, 42.67 39.25 C 43.28 39.25, 43.84 39.11, 44.35 38.85 C 44.85 38.58, 45.31 38.17, 45.7 37.67 C 46.09 37.17, 46.43 36.54, 46.69 35.85 C 46.96 35.16, 47.16 34.36, 47.3 33.55 C 47.43 32.74, 47.5 31.85, 47.5 31 C 47.5 30.15, 47.43 29.26, 47.3 28.45 C 47.16 27.64, 46.96 26.84, 46.69 26.15 C 46.43 25.46, 46.09 24.83, 45.7 24.33 C 45.31 23.83, 44.85 23.42, 44.35 23.15 C 43.84 22.89, 43.28 22.75, 42.67 22.75 C 42.06 22.75, 41.39 22.89, 40.7 23.15 C 40 23.42, 39.26 23.83, 38.49 24.33 C 37.72 24.83, 36.92 25.46, 36.1 26.15 C 35.28 26.84, 34.43 27.64, 33.58 28.45 C 32.73 29.26, 31.86 30.15, 31 31 C 30.14 31.85, 29.27 32.74, 28.42 33.55 C 27.57 34.36, 26.72 35.16, 25.9 35.85 C 25.08 36.54, 24.28 37.17, 23.51 37.67 C 22.74 38.17, 22 38.58, 21.3 38.85 C 20.61 39.11, 19.94 39.25, 19.33 39.25 C 18.72 39.25, 18.16 39.11, 17.65 38.85 C 17.15 38.58, 16.69 38.17, 16.3 37.67 C 15.91 37.17, 15.57 36.54, 15.31 35.85 C 15.04 35.16, 14.84 34.36, 14.7 33.55 C 14.57 32.74, 14.5 31.85, 14.5 31 C 14.5 30.15, 14.57 29.26, 14.7 28.45 C 14.84 27.64, 15.04 26.84, 15.31 26.15 C 15.57 25.46, 15.91 24.83, 16.3 24.33 C 16.69 23.83, 17.15 23.42, 17.65 23.15 C 18.16 22.89, 18.72 22.75, 19.33 22.75 C 19.94 22.75, 20.61 22.89, 21.3 23.15 C 22 23.42, 22.74 23.83, 23.51 24.33 C 24.28 24.83, 25.08 25.46, 25.9 26.15 C 26.72 26.84, 27.57 27.64, 28.42 28.45 C 29.27 29.26, 30.14 30.15, 31 31');
+        offset-rotate: auto;
+        animation: koiSwim 15s linear infinite;
+      }
+
+      @keyframes koiSwim {
+        from {
+          offset-distance: 0%;
+        }
+        to {
+          offset-distance: 100%;
+        }
+      }
+
+      .koi-svg {
+        display: block;
+        width: 22px;
+        height: 11px;
+        overflow: visible;
+        filter: drop-shadow(0 1px 1.5px rgba(6, 34, 29, 0.34));
+        animation: koiDepth 15s linear infinite;
+      }
+
+      /* Depth: larger and crisper on the near side of the orbit (25% = rightmost
+         point of the figure-8), smaller and dimmer on the far side (75%).
+         Same duration as koiSwim, so the two never drift apart. */
+      @keyframes koiDepth {
+        0%,
+        50%,
+        100% {
+          transform: scale(0.95);
+          opacity: 0.82;
+        }
+        25% {
+          transform: scale(1.07);
+          opacity: 1;
+        }
+        75% {
+          transform: scale(0.84);
+          opacity: 0.58;
+        }
+      }
+
+      .koi-tail {
+        transform-box: fill-box;
+        transform-origin: 100% 50%;
+        animation: koiWag 1.7s ease-in-out infinite alternate;
+      }
+
+      @keyframes koiWag {
+        from {
+          transform: rotate(-13deg);
+        }
+        to {
+          transform: rotate(13deg);
+        }
+      }
+
+      .koi-fin-top {
+        transform-box: fill-box;
+        transform-origin: 100% 100%;
+        animation: koiFinTop 2.3s ease-in-out infinite alternate;
+      }
+
+      @keyframes koiFinTop {
+        from {
+          transform: rotate(-9deg);
+        }
+        to {
+          transform: rotate(11deg);
+        }
+      }
+
+      .koi-fin-bottom {
+        transform-box: fill-box;
+        transform-origin: 100% 0%;
+        animation: koiFinBottom 2.3s ease-in-out infinite alternate;
+      }
+
+      @keyframes koiFinBottom {
+        from {
+          transform: rotate(9deg);
+        }
+        to {
+          transform: rotate(-11deg);
+        }
+      }
+
+      /* Livelier swirl when drag-ready / thinking */
+      #orb-wrap.drag-ready .orb-koi-plane,
+      #orb-wrap.thinking .orb-koi-plane {
+        animation: planeSwirl 6s linear infinite;
+      }
+
+      #orb-wrap.thinking .orb-koi-plane {
+        animation-duration: 4.6s;
+      }
+
+      @keyframes planeSwirl {
+        to {
+          rotate: 360deg;
+        }
+      }
+
+      #orb-wrap.drag-ready .orb-koi,
+      #orb-wrap.thinking .orb-koi,
+      #orb-wrap.done .orb-koi {
+        animation-duration: 7s;
+      }
+
+      #orb-wrap.thinking .orb-koi {
+        animation-duration: 5.4s;
+      }
+
+      #orb-wrap.drag-ready .koi-svg,
+      #orb-wrap.thinking .koi-svg,
+      #orb-wrap.done .koi-svg {
+        animation-duration: 7s;
+      }
+
+      #orb-wrap.thinking .koi-svg {
+        animation-duration: 5.4s;
+      }
+
+      #orb-wrap.drag-ready .koi-tail,
+      #orb-wrap.thinking .koi-tail {
+        animation-duration: 0.6s;
+      }
+
+      #orb-wrap.drag-ready .koi-fin-top,
+      #orb-wrap.drag-ready .koi-fin-bottom,
+      #orb-wrap.thinking .koi-fin-top,
+      #orb-wrap.thinking .koi-fin-bottom {
+        animation-duration: 0.9s;
+      }
+
+      /* ================================================================
+         Sparse bubbles — only while thinking, never on the idle screen
+         ================================================================ */
+      .orb-bubbles {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 260ms ease;
+      }
+
+      #orb-wrap.thinking .orb-bubbles {
+        opacity: 1;
+      }
+
+      .orb-bubble {
+        position: absolute;
+        bottom: 16%;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle at 34% 30%,
+          rgba(255, 255, 255, 0.95) 0%,
+          rgba(214, 250, 236, 0.42) 55%,
+          rgba(214, 250, 236, 0.1) 100%
+        );
+        box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.45);
+        opacity: 0;
+      }
+
+      .orb-bubble--1 {
+        left: 30%;
+        width: 5px;
+        height: 5px;
+      }
+
+      .orb-bubble--2 {
+        left: 52%;
+        width: 3.5px;
+        height: 3.5px;
+      }
+
+      .orb-bubble--3 {
+        left: 66%;
+        width: 4.5px;
+        height: 4.5px;
+      }
+
+      #orb-wrap.thinking .orb-bubble {
+        animation: bubbleRise 1.9s ease-in infinite;
+      }
+
+      #orb-wrap.thinking .orb-bubble--2 {
+        animation-duration: 2.3s;
+        animation-delay: 0.55s;
+      }
+
+      #orb-wrap.thinking .orb-bubble--3 {
+        animation-duration: 1.6s;
+        animation-delay: 1.05s;
+      }
+
+      @keyframes bubbleRise {
+        0% {
+          transform: translate3d(0, 0, 0) scale(0.5);
+          opacity: 0;
+        }
+        18% {
+          opacity: 0.9;
+        }
+        70% {
+          opacity: 0.75;
+        }
+        100% {
+          transform: translate3d(2px, -22px, 0) scale(1.1);
+          opacity: 0;
+        }
+      }
+
+      /* ================================================================
+         Glass surface: depth, meniscus highlight, rim light
+         ================================================================ */
+      .orb-depth {
+        background: radial-gradient(circle at 50% 118%, rgba(6, 36, 31, 0.6) 0%, rgba(6, 36, 31, 0) 62%);
+        box-shadow: inset 0 -9px 15px rgba(8, 42, 36, 0.4);
+      }
+
+      .orb-crescent {
+        background: radial-gradient(
+          circle at 68% 74%,
+          rgba(190, 250, 228, 0.34) 0%,
+          rgba(190, 250, 228, 0) 46%
+        );
+        mix-blend-mode: screen;
+      }
+
+      /* Crisp top meniscus highlight */
+      .orb-meniscus {
+        inset: auto;
+        left: 13%;
+        top: 8%;
+        width: 46%;
+        height: 25%;
+        border-radius: 50%;
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.98) 0%,
+          rgba(255, 255, 255, 0.56) 46%,
+          rgba(255, 255, 255, 0) 100%
+        );
+        transform: rotate(-20deg);
+        filter: blur(0.35px);
+      }
+
+      /* Small lower-right bounce glint */
+      .orb-glint {
+        inset: auto;
+        right: 15%;
+        bottom: 14%;
+        width: 23%;
+        height: 13%;
+        border-radius: 50%;
+        background: radial-gradient(
+          closest-side,
+          rgba(220, 253, 240, 0.8),
+          rgba(220, 253, 240, 0)
+        );
+        transform: rotate(-28deg);
+        filter: blur(0.8px);
+      }
+
+      /* Hairline rim light around the whole drop */
+      .orb-rim {
         box-shadow:
-          0 0 28px 6px rgba(56, 168, 141, 0.55),
-          inset 0 -6px 12px rgba(14, 48, 42, 0.3);
+          inset 0 0 0 1.1px rgba(255, 255, 255, 0.6),
+          inset 0 1.6px 3px rgba(255, 255, 255, 0.8),
+          inset 0 -2.5px 7px rgba(168, 244, 220, 0.36);
+      }
+
+      /* "done" emerald tint, cross-faded so the state change stays organic */
+      .orb-tint {
+        background: radial-gradient(
+          circle at 33% 25%,
+          #f7fffa 0%,
+          #b9efd7 24%,
+          #40a086 58%,
+          #1a5a4b 100%
+        );
+        opacity: 0;
+        transition: opacity 480ms var(--ease-out);
+      }
+
+      #orb-wrap.done .orb-tint {
+        opacity: 1;
+      }
+
+      #orb-wrap.drag-ready #orb {
+        transform: scale(1.055);
+        box-shadow:
+          0 0 26px 4px rgba(56, 168, 141, 0.52),
+          0 16px 32px -10px rgba(12, 46, 40, 0.42),
+          0 0 0 0.5px rgba(255, 255, 255, 0.6),
+          inset 0 -8px 14px rgba(10, 44, 38, 0.3),
+          inset 0 2px 3px rgba(255, 255, 255, 0.92);
       }
 
       #orb-wrap.thinking #orb {
-        animation: wobble 1.3s ease-in-out infinite;
+        animation:
+          orbBreathe 4.6s ease-in-out infinite,
+          orbWobble 1.7s ease-in-out infinite,
+          orbAbsorb 620ms var(--ease-out) 1;
       }
 
       #orb-wrap.done #orb {
-        background: radial-gradient(
-          circle at 30% 26%,
-          #F6FFF9 0%,
-          #A8E6CC 32%,
-          #2B8A72 70%,
-          #164C40 100%
-        );
+        animation:
+          orbBreathe 4.6s ease-in-out infinite,
+          orbSettle 950ms var(--ease-out) 1;
       }
 
-      /* Meniscus specular highlight */
-      #orb::before {
-        content: '';
-        position: absolute;
-        left: 11px;
-        top: 8px;
-        width: 24px;
-        height: 15px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.86);
-        filter: blur(0.6px);
-        transform: rotate(-22deg);
+      #orb-wrap.thinking .orb-refract {
+        animation-duration: 5s;
+        opacity: 1;
       }
 
-      /* Subtle internal caustic glow */
-      #orb::after {
-        content: '';
-        position: absolute;
-        right: 11px;
-        bottom: 9px;
-        width: 16px;
-        height: 9px;
-        border-radius: 50%;
-        background: rgba(209, 250, 229, 0.55);
-        filter: blur(1.5px);
+      #orb-wrap.drag-ready .orb-refract {
+        animation-duration: 7s;
+        opacity: 0.95;
+      }
+
+      #orb-wrap.thinking .orb-water,
+      #orb-wrap.drag-ready .orb-water {
+        animation-duration: 3.4s;
+      }
+
+      /* Surface tension: width and height trade off, so the drop bulges and sags
+         instead of pulsing like a circle */
+      @keyframes orbBreathe {
+        0%,
+        100% {
+          scale: 1 1;
+        }
+        28% {
+          scale: 1.022 0.984;
+        }
+        55% {
+          scale: 0.99 1.024;
+        }
+        78% {
+          scale: 1.012 0.992;
+        }
+      }
+
+      @keyframes orbWobble {
+        0%,
+        100% {
+          rotate: 0deg;
+        }
+        32% {
+          rotate: 5deg;
+        }
+        68% {
+          rotate: -5deg;
+        }
+      }
+
+      @keyframes orbSettle {
+        0% {
+          transform: scale(1 1);
+        }
+        30% {
+          transform: scale(1.1 0.9);
+        }
+        58% {
+          transform: scale(0.95 1.07);
+        }
+        80% {
+          transform: scale(1.03 0.98);
+        }
+        100% {
+          transform: scale(1 1);
+        }
+      }
+
+      /* Squash when an item lands: flat and wide, then a tall rebound */
+      @keyframes orbAbsorb {
+        0% {
+          transform: scale(1.03 1.03);
+        }
+        28% {
+          transform: scale(1.11 0.87);
+        }
+        62% {
+          transform: scale(0.94 1.09);
+        }
+        100% {
+          transform: scale(1 1);
+        }
       }
 
       #status-dot {
         position: absolute;
-        right: 4px;
-        bottom: 4px;
+        right: 3px;
+        bottom: 3px;
         width: 11px;
         height: 11px;
         border-radius: 50%;
-        border: 2px solid rgba(255, 255, 255, 0.92);
-        background: #94A3B8;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+        border: 1.5px solid rgba(255, 255, 255, 0.95);
+        background: #94a3b8;
+        box-shadow:
+          0 2px 5px rgba(8, 32, 27, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.5);
         pointer-events: none;
+        transition: background 320ms ease;
       }
 
       #status-dot.online {
-        background: #10B981;
+        background: radial-gradient(circle at 35% 30%, #7cf0c4, #10b981 58%, #059669);
       }
 
       #status-dot.offline {
-        background: #F59E0B;
+        background: radial-gradient(circle at 35% 30%, #fcd34d, #f59e0b 58%, #d97706);
       }
 
-      @keyframes breathe {
-        0%,
-        100% {
-          transform: scale(1);
+      /* Honor reduced motion: keep the koi resting, drop the loops */
+      @media (prefers-reduced-motion: reduce) {
+        #orb,
+        #orb-wrap.thinking #orb,
+        #orb-wrap.done #orb,
+        #orb-wrap.drag-ready #orb-ring,
+        #orb-wrap.thinking #orb-ring,
+        #orb-wrap.done #orb-ring,
+        .orb-water,
+        .orb-refract,
+        .orb-koi-plane,
+        .orb-koi,
+        .koi-svg,
+        .orb-ripple,
+        .orb-bubble,
+        .koi-tail,
+        .koi-fin-top,
+        .koi-fin-bottom,
+        .glass-card,
+        .whisper {
+          animation: none !important;
         }
-        50% {
-          transform: scale(1.045);
-        }
-      }
 
-      @keyframes wobble {
-        0%,
-        100% {
-          transform: scale(1.02) rotate(0deg);
-        }
-        33% {
-          transform: scale(1.09) rotate(4deg);
-        }
-        66% {
-          transform: scale(0.98) rotate(-4deg);
+        #orb-wrap,
+        #orb,
+        .orb-tint {
+          transition-duration: 1ms !important;
         }
       }
     </style>
@@ -476,7 +1109,29 @@
       <div id="ask-card" class="glass-card hidden" data-interactive="true">
         <div class="card-header">
           <div>
-            <div class="card-title">Ambient Orb</div>
+            <div class="card-title">
+              <svg class="title-glyph" viewBox="0 0 14 14" aria-hidden="true">
+                <defs>
+                  <radialGradient id="ask-orb-glyph" cx="34%" cy="28%" r="72%">
+                    <stop offset="0%" stop-color="#ffffff" />
+                    <stop offset="30%" stop-color="#c9f0e3" />
+                    <stop offset="68%" stop-color="#48a08b" />
+                    <stop offset="100%" stop-color="#1b5a4c" />
+                  </radialGradient>
+                </defs>
+                <circle cx="7" cy="7" r="6.2" fill="url(#ask-orb-glyph)" />
+                <ellipse
+                  cx="5.1"
+                  cy="4.1"
+                  rx="2.6"
+                  ry="1.5"
+                  fill="#ffffff"
+                  opacity="0.9"
+                  transform="rotate(-22 5.1 4.1)"
+                />
+              </svg>
+              Ambient Orb
+            </div>
             <div id="ask-status" class="card-sub">Drop any file onto the orb, or ask below.</div>
           </div>
           <button type="button" id="ask-close" class="icon-btn" title="Close">✕</button>
@@ -498,7 +1153,60 @@
       <!-- Floating Translucent Water-Drop Orb -->
       <div id="orb-wrap" data-interactive="true" title="Drop a file to organize · Click to ask · Drag to move">
         <div id="orb-ring"></div>
-        <div id="orb"></div>
+        <div class="orb-ripple orb-ripple--2"></div>
+        <div class="orb-ripple orb-ripple--3"></div>
+        <div id="orb">
+          <div class="orb-layer orb-water"></div>
+          <div class="orb-layer orb-refract"></div>
+          <div class="orb-layer orb-tint"></div>
+
+          <!-- Tiny koi silhouette swimming a calm figure-8 inside the glass -->
+          <div class="orb-koi-plane" aria-hidden="true">
+            <div class="orb-koi">
+              <svg class="koi-svg" viewBox="0 0 40 20" aria-hidden="true">
+                <g class="koi-fin-top">
+                  <path
+                    d="M 25.2 5.4 C 23.2 2.3, 19.6 1.2, 17.4 1.6 C 19.3 3.4, 21.5 4.8, 23.6 5.7 Z"
+                    fill="#124a40"
+                    opacity="0.46"
+                  />
+                </g>
+                <g class="koi-fin-bottom">
+                  <path
+                    d="M 25.2 14.6 C 23.2 17.7, 19.6 18.8, 17.4 18.4 C 19.3 16.6, 21.5 15.2, 23.6 14.3 Z"
+                    fill="#124a40"
+                    opacity="0.46"
+                  />
+                </g>
+                <g class="koi-tail">
+                  <path
+                    d="M 12.4 10 C 9.4 8.6, 5.6 5.6, 2 3.3 C 3.7 6.6, 4.5 8.4, 4.5 10 C 4.5 11.6, 3.7 13.4, 2 16.7 C 5.6 14.4, 9.4 11.4, 12.4 10 Z"
+                    fill="#124a40"
+                    opacity="0.58"
+                  />
+                </g>
+                <path
+                  d="M 37 10 C 35.5 6.4, 30 4.6, 24 4.9 C 18.5 5.2, 14 7.2, 11 9.1 L 11 10.9 C 14 12.8, 18.5 14.8, 24 15.1 C 30 15.4, 35.5 13.6, 37 10 Z"
+                  fill="#0e3f37"
+                  opacity="0.9"
+                />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Sparse bubbles, only while thinking -->
+          <div class="orb-bubbles" aria-hidden="true">
+            <span class="orb-bubble orb-bubble--1"></span>
+            <span class="orb-bubble orb-bubble--2"></span>
+            <span class="orb-bubble orb-bubble--3"></span>
+          </div>
+
+          <div class="orb-layer orb-depth"></div>
+          <div class="orb-layer orb-crescent"></div>
+          <div class="orb-layer orb-glint"></div>
+          <div class="orb-layer orb-meniscus"></div>
+          <div class="orb-layer orb-rim"></div>
+        </div>
         <div id="status-dot"></div>
       </div>
     </div>
