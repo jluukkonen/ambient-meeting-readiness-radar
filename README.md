@@ -17,7 +17,8 @@ Every risk card presents human-readable **Evidence** (source file, timestamp, an
 ## How it uses Relate
 
 - **Mode:** single embedded file, `./data/ambient.rl` (committed with the repository so judges can inspect the graph immediately, with zero external database server required).
-- **Graph schema:** `Event`, `Document`, `Person`, `Task`, and `Project` nodes connected by `AUTHORED_BY`, `ATTENDS`, `PREPARES_FOR`, `BLOCKS`, `NEEDS_REVIEW`, and `MENTIONS` relationships, with ISO timestamps (`startsAt`, `modifiedAt`) and provenance (`sourceFile`, `provenance`).
+- **Why this mode:** the graph ships inside the repository, so judges can clone, run `npm install && npm run dev`, and inspect the seeded `./data/ambient.rl` immediately with zero external database server required — and it matches the product itself, since Ambient is local-first and each personal week lives in its own single file (`./data/personal.rl`) that never leaves the machine.
+- **What the graph models:** the `Event`, `Document`, `Person`, `Task`, and `Project` schema — nodes connected by `AUTHORED_BY`, `ATTENDS`, `PREPARES_FOR`, `BLOCKS`, `NEEDS_REVIEW`, and `MENTIONS` relationships, with ISO timestamps (`startsAt`, `modifiedAt`) and provenance (`sourceFile`, `provenance`).
 
 ```mermaid
 flowchart LR
