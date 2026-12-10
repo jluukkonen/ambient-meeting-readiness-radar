@@ -72,6 +72,20 @@ npm run dev
 
 Open `http://localhost:3000/?mode=demo` to start in the seeded Meeting Readiness demo. Fresh installs default to this demo; choose **My Week** to switch to the private personal workspace. The committed graph at `./data/ambient.rl` is ready to use, and `npm run seed:relate` restores it to the clean demo state at any time.
 
+#### My Week — the pond
+
+`http://localhost:3000/?mode=personal` opens **My Week**: your own calendar, notes and tasks in a local Relate graph at `./data/personal.rl` (gitignored — your week never leaves the machine), rendered as the koi pond. Attach a file with the paperclip in the bottom bar, or ask Ambient a question with **⌘K**; the local agent reads the file, links it to the meeting and project it mentions, files it into `~/AmbientVault/Projects/<project>/`, and surfaces the follow-up tasks.
+
+The agent runs **locally** through [Ollama](https://ollama.com) — it is optional, and the app works without it (only the agent-written task extraction is skipped):
+
+~~~sh
+brew install ollama
+ollama pull qwen3.5:4b
+ollama serve
+~~~
+
+Point it elsewhere with `OLLAMA_URL` and `OLLAMA_MODEL` (defaults: `http://127.0.0.1:11434`, `qwen3.5:4b`).
+
 ### Try the closed-loop workflow
 
 For a concise recording, follow the [75–90 second demo script](docs/demo-script.md).

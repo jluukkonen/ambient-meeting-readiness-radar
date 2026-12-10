@@ -8,3 +8,7 @@ coverage/
 !.env.example
 data/personal.rl*
 VISUAL_AI_HANDOFF.md
+
+# promo video (uploaded to Devpost, not to git) and the capture rig behind it
+*.mp4
+.capture/
