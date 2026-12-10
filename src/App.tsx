@@ -71,13 +71,12 @@ interface ToastState {
 export default function App() {
   const scenarios = getScenarios();
   const [workspaceMode, setWorkspaceMode] = useState<'personal' | 'demo'>(() => {
-    if (typeof window === 'undefined') return 'personal';
+    if (typeof window === 'undefined') return 'demo';
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'demo') return 'demo';
     if (params.get('mode') === 'personal') return 'personal';
-    return window.localStorage.getItem('ambient:workspaceMode') === 'demo'
-      ? 'demo'
-      : 'personal';
+    const savedMode = window.localStorage.getItem('ambient:workspaceMode');
+    return savedMode === 'personal' ? 'personal' : 'demo';
   });
   const [personalView, setPersonalView] = useState<'brief' | 'graph'>('brief');
   const [personalGraph, setPersonalGraph] = useState<GraphData>({

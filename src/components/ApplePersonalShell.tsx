@@ -361,8 +361,19 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
     if (typeof window === 'undefined') return true;
     return window.localStorage.getItem('ambient:idleFade') !== 'false';
   });
+  const [largerInterface, setLargerInterface] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.localStorage.getItem('ambient:largerInterface') === 'true'
+  );
   const [inspectorFromChat, setInspectorFromChat] = useState(false);
   const [inspectorReturnPanel, setInspectorReturnPanel] = useState<RailPanel>('week');
+
+  useEffect(() => {
+    document.documentElement.style.zoom = largerInterface ? '1.2' : '';
+    window.localStorage.setItem('ambient:largerInterface', String(largerInterface));
+    return () => {
+      document.documentElement.style.zoom = '';
+    };
+  }, [largerInterface]);
 
   // One place that opens a view: it also closes chat and the inspector, so only one surface shows.
   const openView = (view: Parameters<typeof setNavView>[0]) => {
@@ -2362,6 +2373,22 @@ export const ApplePersonalShell: React.FC<ApplePersonalShellProps> = ({
                     </button>
                   </div>
                   <div className="ambient-scroll min-h-0 flex-1 overflow-y-auto p-3 space-y-1">
+                    <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#6E807A]">
+                      Readability
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={largerInterface}
+                      onClick={() => setLargerInterface((value) => !value)}
+                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[13px] font-medium text-[#15201D] hover:bg-[#15201D]/[0.05] cursor-pointer"
+                    >
+                      <span>Larger interface</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${largerInterface ? 'bg-[#1F6E5C] text-white' : 'bg-[#15201D]/[0.07] text-[#5B6E68]'}`}>
+                        {largerInterface ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                    <div className="my-1 border-t border-[#15201D]/[0.07]" />
                     <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#6E807A]">
                       Local Sync
                     </div>

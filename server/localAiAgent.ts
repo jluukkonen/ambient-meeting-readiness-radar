@@ -109,6 +109,20 @@ function sanitizeSegment(raw: string): string {
   return cleaned.slice(0, 64) || 'Inbox';
 }
 
+function normalizeTaskTitle(raw: string, projectTitle?: string): string {
+  let title = raw.trim().replace(/^[`"'“”]+|[`"'“”]+$/g, '').trim();
+  title = title.replace(/^(?:please\s+)?(?:add|create|make)\s+(?:(?:me|us)\s+)?(?:a\s+)?task\s+(?:to\s+)?/i, '');
+
+  if (projectTitle?.trim()) {
+    const escapedProject = projectTitle.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    title = title.replace(new RegExp(`\\s+(?:for|in|under)\\s+${escapedProject}[.!?]?$`, 'i'), '');
+  }
+
+  title = title.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '');
+  if (!title) return raw.trim();
+  return title[0].toUpperCase() + title.slice(1);
+}
+
 function sanitizeFolderRelativePath(folder: string): string {
   const segments = folder
     .split(/[\\/]+/)
@@ -935,6 +949,7 @@ export async function runPersonalAgentChat(
     'You are Ambient, a calm, local-first AI organizer running on the user\'s Mac backed by Relate.',
     'Use ONLY the live Relate graph state below (including extracted document excerpts from PDFs, Word docs, slides, and emails)—never invent meetings, people, or files.',
     'If the user asks you to take an action (create a project, watch a person, add a task, add a meeting, link items, or mark something done/reviewed), CALL the appropriate tool(s).',
+    'For create_task, pass only the concise actionable task in title. Remove command framing such as "Add a task to" and keep the project name in projectTitle, not in the task title. Example: "Add a task to review methodology before Friday for Thesis" becomes title "Review methodology before Friday", projectTitle "Thesis".',
     'For meeting prep briefs, use concise bullet points (key files/notes, open tasks, suggested discussion points) under 180 words. For normal questions, stay under 120 words.',
     '',
     'Current Relate Graph State:',
@@ -1013,13 +1028,17 @@ export async function runPersonalAgentChat(
           } else if (fnName === 'create_task' && typeof args.title === 'string') {
             const proj = findNode(args.projectTitle, 'Project');
             const evt = findNode(args.meetingTitle, 'Event');
+            const taskTitle = normalizeTaskTitle(
+              args.title,
+              typeof args.projectTitle === 'string' ? args.projectTitle : proj?.title
+            );
             await capturePersonalItem({
-              text: `TODO: ${args.title}`,
+              text: `TODO: ${taskTitle}`,
               projectId: proj?.id,
               eventId: evt?.id,
             });
-            actionsTaken.push(`Added task "${args.title}"`);
-            toolOutput = JSON.stringify({ ok: true, task: args.title });
+            actionsTaken.push(`Added task "${taskTitle}"`);
+            toolOutput = JSON.stringify({ ok: true, task: taskTitle });
           } else if (
             fnName === 'create_meeting' &&
             typeof args.title === 'string' &&

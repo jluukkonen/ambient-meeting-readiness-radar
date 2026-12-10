@@ -70,9 +70,11 @@ npm install
 npm run dev
 ~~~
 
-Open `http://localhost:3000`. The committed graph at `./data/ambient.rl` is ready to use, and `npm run seed:relate` restores it to the clean demo state at any time.
+Open `http://localhost:3000/?mode=demo` to start in the seeded Meeting Readiness demo. Fresh installs default to this demo; choose **My Week** to switch to the private personal workspace. The committed graph at `./data/ambient.rl` is ready to use, and `npm run seed:relate` restores it to the clean demo state at any time.
 
 ### Try the closed-loop workflow
+
+For a concise recording, follow the [75–90 second demo script](docs/demo-script.md).
 
 1. Open Ambient and inspect the top readiness risk for **Q4 Executive Pitch**—review the **Evidence** timestamps/provenance and toggle **Inspect Cypher**.
 2. Click **Mark `pitch_v2.pptx` Updated** to write the updated `modifiedAt` timestamp into Relate and watch the risk disappear.
